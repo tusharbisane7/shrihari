@@ -2,7 +2,7 @@ const SESSION_KEY = 'qrDineSession';
 const TOKEN_KEY = 'qrDineSessionToken';
 
 const API_URL = (
-  import.meta.env.VITE_API_URL || 'http://localhost:5000/api'
+  import.meta.env.VITE_API_URL || 'https://shrihari-q74s.onrender.com/api'
 ).replace(/\/$/, '');
 
 export type CustomerSession = {
