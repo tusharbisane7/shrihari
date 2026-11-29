@@ -1,0 +1,1 @@
+import {Router} from 'express';const router=Router();router.post('/customer-session',(req,res)=>{const {name,table}=req.body;if(!name||!table)return res.status(400).json({message:'Name and table are required'});res.json({name,table,expiresAt:Date.now()+5*60*60*1000})});export default router;

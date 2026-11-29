@@ -1,0 +1,1 @@
+import {Router} from 'express';import Order from '../../models/Order.js';const router=Router();router.get('/summary',async(_req,res)=>{const orders=await Order.find({paymentStatus:'verified'});const revenue=orders.reduce((sum,o)=>sum+(o.total||0),0);res.json({orderCount:orders.length,revenue})});export default router;

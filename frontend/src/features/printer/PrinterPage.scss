@@ -1,0 +1,689 @@
+
+.printer-page {
+  --printer-green: #176b45;
+  --printer-green-dark: #105337;
+  --printer-green-soft: #eaf5ee;
+  --printer-text: #18251e;
+  --printer-muted: #7c8980;
+  --printer-border: #e7ede8;
+  --printer-white: #ffffff;
+
+  width: 100%;
+  max-width: 1400px;
+  margin: 0 auto;
+  padding-bottom: 50px;
+  color: var(--printer-text);
+
+  .printer-page-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.55fr) minmax(300px, 0.85fr);
+    align-items: start;
+    gap: 22px;
+    margin-top: 24px;
+  }
+
+  .printer-editor {
+    display: grid;
+    gap: 17px;
+    min-width: 0;
+  }
+
+  // Editor cards
+  .printer-card {
+    min-width: 0;
+    padding: 24px;
+    background: var(--printer-white);
+    border: 1px solid var(--printer-border);
+    border-radius: 19px;
+    box-shadow: 0 7px 25px rgba(20, 45, 30, 0.035);
+    transition: border-color 0.2s ease;
+
+    &:hover {
+      border-color: #d8e6db;
+    }
+  }
+
+  .printer-card-heading {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    margin-bottom: 22px;
+
+    > div:last-child {
+      min-width: 0;
+    }
+
+    h3 {
+      margin: 0;
+      color: var(--printer-text);
+      font-size: 16px;
+      font-weight: 800;
+      letter-spacing: -0.35px;
+    }
+
+    p {
+      margin: 5px 0 0;
+      color: var(--printer-muted);
+      font-size: 11px;
+      line-height: 1.6;
+    }
+  }
+
+  .printer-card-icon {
+    display: grid;
+    flex-shrink: 0;
+    width: 43px;
+    height: 43px;
+    place-items: center;
+    color: var(--printer-green);
+    background: var(--printer-green-soft);
+    border: 1px solid #dcece0;
+    border-radius: 13px;
+  }
+
+  // Form fields
+  .printer-form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 17px;
+  }
+
+  .printer-field {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    color: #405047;
+    font-size: 12px;
+    font-weight: 700;
+
+    &.full {
+      grid-column: 1 / -1;
+    }
+
+    > span {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    input:not([type='range']),
+    select,
+    textarea {
+      display: block;
+      width: 100%;
+      min-width: 0;
+      padding: 12px 13px;
+      color: var(--printer-text);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      background: #fbfcfb;
+      border: 1px solid #e4eae5;
+      border-radius: 10px;
+      outline: none;
+      transition:
+        border-color 0.2s ease,
+        box-shadow 0.2s ease,
+        background 0.2s ease;
+
+      &:hover {
+        border-color: #cadbce;
+      }
+
+      &:focus {
+        background: #fff;
+        border-color: var(--printer-green);
+        box-shadow: 0 0 0 3px rgba(23, 107, 69, 0.09);
+      }
+
+      &::placeholder {
+        color: #a4afa7;
+        font-weight: 400;
+      }
+    }
+
+    input:not([type='range']),
+    select {
+      height: 44px;
+    }
+
+    select {
+      cursor: pointer;
+    }
+
+    textarea {
+      min-height: 78px;
+      resize: vertical;
+      line-height: 1.6;
+    }
+
+    input[type='range'] {
+      width: 100%;
+      margin: 10px 0;
+      accent-color: var(--printer-green);
+      cursor: pointer;
+    }
+  }
+
+  // Toggles
+  .printer-toggle-list {
+    display: grid;
+    gap: 0;
+    margin-top: 19px;
+    border-top: 1px solid var(--printer-border);
+  }
+
+  .printer-toggle-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 20px;
+  }
+
+  .printer-toggle {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-width: 0;
+    min-height: 51px;
+    color: #405047;
+    font-size: 12px;
+    font-weight: 600;
+    border-bottom: 1px solid #edf1ed;
+    cursor: pointer;
+
+    input {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+
+      &:checked + .printer-switch {
+        background: var(--printer-green);
+
+        &::after {
+          transform: translateX(17px);
+          background: #fff;
+        }
+      }
+
+      &:focus-visible + .printer-switch {
+        outline: 3px solid rgba(23, 107, 69, 0.18);
+        outline-offset: 3px;
+      }
+    }
+  }
+
+  .printer-switch {
+    position: relative;
+    display: block;
+    flex-shrink: 0;
+    width: 39px;
+    height: 22px;
+    background: #dce3dd;
+    border-radius: 20px;
+    transition: background 0.2s ease;
+
+    &::after {
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 16px;
+      height: 16px;
+      background: #fff;
+      border-radius: 50%;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16);
+      content: '';
+      transition: transform 0.2s ease;
+    }
+  }
+
+  // Barcode info
+  .printer-barcode-note {
+    display: flex;
+    align-items: flex-start;
+    gap: 11px;
+    padding: 13px 14px;
+    margin-top: 17px;
+    color: #597263;
+    font-size: 11px;
+    line-height: 1.65;
+    background: #f3f8f4;
+    border: 1px solid #e1ede4;
+    border-radius: 11px;
+
+    svg {
+      flex-shrink: 0;
+      color: var(--printer-green);
+    }
+  }
+
+  // Action buttons
+  .printer-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 11px;
+    padding-top: 4px;
+  }
+
+  .printer-reset-button,
+  .printer-save-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    min-height: 47px;
+    padding: 0 18px;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 750;
+    border-radius: 11px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+
+    &:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+  }
+
+  .printer-reset-button {
+    color: #58665d;
+    background: #fff;
+    border: 1px solid var(--printer-border);
+
+    &:hover:not(:disabled) {
+      color: #a14a4a;
+      background: #fff8f7;
+      border-color: #ead6d3;
+    }
+  }
+
+  .printer-save-button {
+    color: #fff;
+    background: linear-gradient(
+      135deg,
+      var(--printer-green),
+      var(--printer-green-dark)
+    );
+    border: 1px solid var(--printer-green);
+    box-shadow: 0 5px 13px rgba(23, 107, 69, 0.14);
+
+    &:hover:not(:disabled) {
+      transform: translateY(-1px);
+      box-shadow: 0 8px 18px rgba(23, 107, 69, 0.22);
+    }
+
+    &:active:not(:disabled) {
+      transform: scale(0.99);
+    }
+  }
+
+  .printer-feedback {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 13px 15px;
+    font-size: 12px;
+    font-weight: 600;
+    border-radius: 11px;
+
+    &.success {
+      color: #176b45;
+      background: #edf8f0;
+      border: 1px solid #d9eddf;
+    }
+
+    &.error {
+      color: #a13f3f;
+      background: #fff3f1;
+      border: 1px solid #f1d9d5;
+    }
+  }
+
+  // Preview panel
+  .printer-preview-column {
+    position: sticky;
+    top: 20px;
+    display: grid;
+    gap: 15px;
+    min-width: 0;
+  }
+
+  .printer-preview-card {
+    overflow: hidden;
+    padding: 21px;
+    background: #fff;
+    border: 1px solid var(--printer-border);
+    border-radius: 19px;
+    box-shadow: 0 8px 28px rgba(20, 45, 30, 0.045);
+  }
+
+  .printer-preview-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-bottom: 17px;
+    border-bottom: 1px solid var(--printer-border);
+
+    span {
+      color: var(--printer-green);
+      font-size: 9px;
+      font-weight: 800;
+      letter-spacing: 1.4px;
+    }
+
+    h3 {
+      margin: 5px 0 0;
+      color: var(--printer-text);
+      font-size: 16px;
+      font-weight: 800;
+    }
+  }
+
+  .printer-preview-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 7px 9px;
+    color: #467256;
+    font-size: 10px;
+    font-weight: 700;
+    background: #edf7ef;
+    border-radius: 20px;
+
+    span {
+      width: 7px;
+      height: 7px;
+      background: #36a36a;
+      border-radius: 50%;
+    }
+  }
+
+  .printer-paper-wrap {
+    display: flex;
+    justify-content: center;
+    padding: 20px 10px;
+    margin-top: 15px;
+    overflow: hidden;
+    background-color: #f0f2ef;
+    background-image: radial-gradient(#d8ded9 0.7px, transparent 0.7px);
+    background-size: 9px 9px;
+    border-radius: 12px;
+  }
+
+  .printer-paper {
+    width: 100%;
+    min-height: 400px;
+    padding: 21px 15px;
+    color: #222;
+    background: #fff;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.13);
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+    transition: max-width 0.2s ease;
+
+    &.modern {
+      border-top: 4px solid var(--printer-green);
+    }
+
+    &.compact {
+      line-height: 1.25;
+    }
+
+    > div,
+    > p {
+      font-size: inherit;
+    }
+  }
+
+  .preview-shop-name {
+    margin-bottom: 6px;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+  }
+
+  .preview-logo {
+    display: block;
+    margin-bottom: 5px;
+    color: var(--printer-green);
+    font-size: 24px;
+  }
+
+  .preview-divider {
+    height: 1px;
+    margin: 10px 0;
+    border-top: 1px dashed #555;
+  }
+
+  .preview-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 5px 0;
+    text-align: left;
+
+    span:last-child {
+      flex-shrink: 0;
+      text-align: right;
+    }
+  }
+
+  .preview-total {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 9px 0;
+    margin: 8px 0;
+    font-size: 1.15em;
+    border-top: 1px dashed #444;
+    border-bottom: 1px dashed #444;
+  }
+
+  .preview-barcode {
+    display: flex;
+    align-items: center;
+    flex-direction: column;
+    gap: 4px;
+    padding-top: 13px;
+
+    svg {
+      color: #111;
+    }
+
+    small {
+      font-size: 9px;
+    }
+  }
+
+  .preview-thanks {
+    padding-top: 14px;
+    text-align: center;
+
+    b {
+      display: block;
+    }
+
+    p {
+      margin: 5px 0 0;
+    }
+  }
+
+  .printer-preview-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 13px 0;
+    border-top: 1px solid var(--printer-border);
+
+    span {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 7px 9px;
+      color: #65736a;
+      font-size: 10px;
+      font-weight: 650;
+      background: #f5f8f5;
+      border: 1px solid #edf1ed;
+      border-radius: 8px;
+    }
+  }
+
+  .printer-test-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    width: 100%;
+    min-height: 48px;
+    color: #fff;
+    font-size: 13px;
+    font-weight: 750;
+    background: var(--printer-green);
+    border: 0;
+    border-radius: 11px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+
+    &:hover:not(:disabled) {
+      background: var(--printer-green-dark);
+      box-shadow: 0 6px 16px rgba(23, 107, 69, 0.2);
+      transform: translateY(-1px);
+    }
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+  }
+
+  .printer-hardware-note {
+    display: flex;
+    align-items: flex-start;
+    gap: 11px;
+    padding: 16px;
+    background: #f5f8f5;
+    border: 1px solid #e7eee8;
+    border-radius: 13px;
+
+    > svg {
+      flex-shrink: 0;
+      color: var(--printer-green);
+    }
+
+    b {
+      color: #354a3b;
+      font-size: 11px;
+      font-weight: 750;
+    }
+
+    p {
+      margin: 6px 0 0;
+      color: var(--printer-muted);
+      font-size: 10px;
+      line-height: 1.7;
+    }
+  }
+
+  .printer-loading {
+    padding: 15px;
+    color: var(--printer-muted);
+    font-size: 12px;
+    text-align: center;
+  }
+}
+
+// Tablet
+@media (max-width: 1050px) {
+  .printer-page {
+    .printer-page-grid {
+      grid-template-columns: minmax(0, 1fr) minmax(270px, 0.8fr);
+      gap: 15px;
+    }
+
+    .printer-card {
+      padding: 19px;
+    }
+
+    .printer-preview-card {
+      padding: 17px;
+    }
+  }
+}
+
+// Mobile and small tablet
+@media (max-width: 760px) {
+  .printer-page {
+    .printer-page-grid {
+      grid-template-columns: 1fr;
+      gap: 18px;
+      margin-top: 18px;
+    }
+
+    .printer-preview-column {
+      position: static;
+      grid-row: 1;
+    }
+
+    .printer-editor {
+      grid-row: 2;
+    }
+
+    .printer-preview-card {
+      padding: 18px;
+    }
+
+    .printer-paper {
+      min-height: 350px;
+    }
+  }
+}
+
+@media (max-width: 520px) {
+  .printer-page {
+    .printer-card {
+      padding: 18px 15px;
+      border-radius: 15px;
+    }
+
+    .printer-form-grid {
+      grid-template-columns: 1fr;
+      gap: 14px;
+    }
+
+    .printer-field.full {
+      grid-column: auto;
+    }
+
+    .printer-toggle-grid {
+      grid-template-columns: 1fr;
+    }
+
+    .printer-actions {
+      flex-direction: column-reverse;
+    }
+
+    .printer-reset-button,
+    .printer-save-button {
+      width: 100%;
+      min-height: 46px;
+    }
+
+    .printer-preview-card {
+      border-radius: 16px;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .printer-page *,
+  .printer-page *::before,
+  .printer-page *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

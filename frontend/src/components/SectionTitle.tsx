@@ -1,0 +1,1 @@
+type Props={eyebrow?:string,title:string,description?:string}; export default function SectionTitle({eyebrow,title,description}:Props){return <div className="section-title">{eyebrow&&<small>{eyebrow}</small>}<h1>{title}</h1>{description&&<p>{description}</p>}</div>}

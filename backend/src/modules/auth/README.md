@@ -1,0 +1,1 @@
+Authentication module placeholder. Implement administrator credential validation, hashed passwords, JWT/session middleware and role-based access before deploying. Customer table sessions should be short-lived and must never grant admin privileges.

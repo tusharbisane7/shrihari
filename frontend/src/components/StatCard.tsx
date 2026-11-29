@@ -1,0 +1,1 @@
+import type { ReactNode } from 'react'; export default function StatCard({label,value,meta,icon}:{label:string,value:string,meta:string,icon:ReactNode}){return <article className="stat-card"><div className="stat-top"><span>{label}</span><i>{icon}</i></div><strong>{value}</strong><small>{meta}</small></article>}
