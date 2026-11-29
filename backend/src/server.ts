@@ -34,8 +34,28 @@ const PORT = Number(process.env.PORT || 5000);
 // CORS CONFIGURATION
 // =====================================================
 
+const configuredOrigins = process.env.FRONTEND_URL
+  ? process.env.FRONTEND_URL.split(',').map((url) => url.trim().replace(/\/$/, ''))
+  : [];
+
+const allowedOrigins = [
+  'https://shruhariqr.netlify.app',
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  ...configuredOrigins,
+].filter((origin, index, origins) => origins.indexOf(origin) === index);
+
 const corsOptions: cors.CorsOptions = {
-  origin: true,
+  origin: (origin, callback) => {
+    // Allow requests without an Origin header (curl, server-to-server, etc.)
+    if (!origin || allowedOrigins.includes(origin)) {
+      callback(null, true);
+      return;
+    }
+
+    console.warn(`CORS blocked origin: ${origin}`);
+    callback(new Error(`Origin ${origin} is not allowed by CORS`));
+  },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization'],
@@ -61,6 +81,7 @@ app.get('/', (_req: Request, res: Response) => {
     message: 'Welcome to Shri Hari Satvik Aahar Kendra API',
     service: 'SHRI HARI API',
     status: 'running',
+    frontend: 'https://shruhariqr.netlify.app',
     health: '/health',
     api: '/api',
     timestamp: new Date().toISOString(),
@@ -93,7 +114,7 @@ app.use('/api', apiRouter);
 
 const io = new Server(server, {
   cors: {
-    origin: true,
+    origin: allowedOrigins,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
     credentials: true,
   },
@@ -157,10 +178,12 @@ async function startServer() {
       console.log('SHRI HARI BACKEND STARTED');
       console.log('====================================');
       console.log(`Port: ${PORT}`);
-      console.log(`Root: http://localhost:${PORT}/`);
-      console.log(`Health: http://localhost:${PORT}/health`);
-      console.log(`API: http://localhost:${PORT}/api`);
-      console.log(`Menu: http://localhost:${PORT}/api/menu`);
+      console.log(`Frontend: https://shruhariqr.netlify.app`);
+      console.log(`Root: https://shrihari-q74s.onrender.com/`);
+      console.log(`Health: https://shrihari-q74s.onrender.com/health`);
+      console.log(`API: https://shrihari-q74s.onrender.com/api`);
+      console.log('Allowed Origins:');
+      allowedOrigins.forEach((origin) => console.log(`- ${origin}`));
       console.log('CORS: Enabled');
       console.log('DNS: Connected');
       console.log('MongoDB: Connected');
@@ -192,9 +215,7 @@ startServer();
 async function shutdown(signal: string) {
   console.log(`${signal} received. Shutting down SHRI HARI...`);
 
-  io.close();
-
-  server.close(() => {
+  io.close(() => {
     console.log('SHRI HARI server stopped.');
     process.exit(0);
   });
