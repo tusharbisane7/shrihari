@@ -6,8 +6,8 @@ import MenuItem from '../../models/MenuItem.js';
 const router = Router();
 
 function normalizeMenuData(body: any) {
-  const discountType =
-    body.discountType === 'flat' ? 'flat' : 'percentage';
+ const discountType: 'flat' | 'percentage' =
+  body.discountType === 'flat' ? 'flat' : 'percentage';
 
   const discountValue = Number(
     body.discountValue ?? body.discount ?? 0
