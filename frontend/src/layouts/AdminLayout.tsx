@@ -1,6 +1,18 @@
 
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Outlet, NavLink, useLocation } from 'react-router-dom';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from 'react';
+
+import {
+  Outlet,
+  NavLink,
+  useLocation,
+  useNavigate,
+} from 'react-router-dom';
 
 import Brand from '../components/Brand';
 import { api } from '../services/api';
@@ -21,13 +33,28 @@ import {
   Store,
   ShoppingBag,
   Volume2,
-  Clock,
   CheckCircle2,
   AlertCircle,
   ArrowUpRight,
+  LogOut,
+  LockKeyhole,
+  Eye,
+  EyeOff,
+  LoaderCircle,
 } from 'lucide-react';
 
 import './AdminLayout.scss';
+
+// =====================================================
+// CONFIG
+// =====================================================
+
+const API_URL = (
+  import.meta.env.VITE_API_URL ||
+  'https://shrihari-q74s.onrender.com/api'
+).replace(/\/+$/, '');
+
+const ADMIN_TOKEN_KEY = 'qrDineAdminToken';
 
 // =====================================================
 // TYPES
@@ -38,6 +65,18 @@ interface SettingsResponse {
   settings: {
     restaurantName?: string;
   };
+}
+
+interface LoginResponse {
+  success: boolean;
+  token: string;
+  expiresIn: number;
+  message?: string;
+}
+
+interface VerifyResponse {
+  success: boolean;
+  authenticated: boolean;
 }
 
 interface OrderItem {
@@ -60,6 +99,11 @@ interface Order {
   createdAt?: string;
 }
 
+type AuthStatus =
+  | 'checking'
+  | 'authenticated'
+  | 'unauthenticated';
+
 // =====================================================
 // NAVIGATION
 // =====================================================
@@ -77,7 +121,49 @@ const links = [
 ] as const;
 
 // =====================================================
-// HELPERS
+// API HELPERS
+// =====================================================
+
+async function adminFetch<T>(
+  path: string,
+  token: string,
+  init: RequestInit = {}
+): Promise<T> {
+  const headers = new Headers(init.headers);
+
+  headers.set('X-Admin-Token', token);
+
+  if (
+    init.body &&
+    !(init.body instanceof FormData) &&
+    !headers.has('Content-Type')
+  ) {
+    headers.set('Content-Type', 'application/json');
+  }
+
+  const response = await fetch(
+    `${API_URL}${path.startsWith('/') ? path : `/${path}`}`,
+    {
+      ...init,
+      headers,
+    }
+  );
+
+  const data = await response.json().catch(() => ({
+    message: 'Request failed',
+  }));
+
+  if (!response.ok) {
+    throw new Error(
+      data.message || `Request failed (${response.status})`
+    );
+  }
+
+  return data as T;
+}
+
+// =====================================================
+// GENERAL HELPERS
 // =====================================================
 
 function normalize(value?: string) {
@@ -147,7 +233,6 @@ function getPaymentType(status?: string) {
 // Convert table number into Marathi digits.
 function getMarathiTableNumber(tableNumber?: string) {
   const value = String(tableNumber || '1').trim();
-
   const digits = value.match(/\d+/g)?.join('');
 
   if (digits) {
@@ -166,28 +251,300 @@ function getMarathiAnnouncement(tableNumber?: string) {
 }
 
 // =====================================================
-// COMPONENT
+// ADMIN LAYOUT - AUTHENTICATION GATE
 // =====================================================
 
 export default function AdminLayout() {
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [restaurantName, setRestaurantName] = useState('QR Dine');
+  const [authStatus, setAuthStatus] =
+    useState<AuthStatus>('checking');
 
-  // Global incoming order queue
-  const [alertQueue, setAlertQueue] = useState<Order[]>([]);
+  const [adminToken, setAdminToken] = useState('');
 
   const location = useLocation();
 
-  // Audio
+  // Verify saved token when opening admin dashboard.
+  useEffect(() => {
+    let active = true;
+
+    const verifySession = async () => {
+      const savedToken = localStorage.getItem(ADMIN_TOKEN_KEY);
+
+      if (!savedToken) {
+        if (active) {
+          setAuthStatus('unauthenticated');
+        }
+
+        return;
+      }
+
+      try {
+        const response = await adminFetch<VerifyResponse>(
+          '/admin-auth/verify',
+          savedToken
+        );
+
+        if (
+          active &&
+          response.success &&
+          response.authenticated
+        ) {
+          setAdminToken(savedToken);
+          setAuthStatus('authenticated');
+        } else {
+          localStorage.removeItem(ADMIN_TOKEN_KEY);
+
+          if (active) {
+            setAdminToken('');
+            setAuthStatus('unauthenticated');
+          }
+        }
+      } catch {
+        localStorage.removeItem(ADMIN_TOKEN_KEY);
+
+        if (active) {
+          setAdminToken('');
+          setAuthStatus('unauthenticated');
+        }
+      }
+    };
+
+    void verifySession();
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Login handler.
+  const handleLogin = async (password: string) => {
+    const response = await fetch(`${API_URL}/admin-auth/login`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ password }),
+    });
+
+    const data = await response.json().catch(() => ({
+      message: 'Unable to login',
+    }));
+
+    if (!response.ok) {
+      throw new Error(data.message || 'Incorrect password');
+    }
+
+    const result = data as LoginResponse;
+
+    if (!result.success || !result.token) {
+      throw new Error('Invalid login response');
+    }
+
+    localStorage.setItem(ADMIN_TOKEN_KEY, result.token);
+
+    setAdminToken(result.token);
+    setAuthStatus('authenticated');
+  };
+
+  // Logout handler.
+  const handleLogout = () => {
+    localStorage.removeItem(ADMIN_TOKEN_KEY);
+
+    setAdminToken('');
+    setAuthStatus('unauthenticated');
+  };
+
+  if (authStatus === 'checking') {
+    return (
+      <div className="admin-auth-loading">
+        <LoaderCircle size={30} className="admin-auth-spinner" />
+        <p>Verifying admin session...</p>
+      </div>
+    );
+  }
+
+  if (authStatus === 'unauthenticated') {
+    return (
+      <AdminLogin
+        onLogin={handleLogin}
+      />
+    );
+  }
+
+  return (
+    <AdminWorkspace
+      token={adminToken}
+      onLogout={handleLogout}
+    />
+  );
+}
+
+// =====================================================
+// ADMIN LOGIN SCREEN
+// =====================================================
+
+function AdminLogin({
+  onLogin,
+}: {
+  onLogin: (password: string) => Promise<void>;
+}) {
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+
+    if (!password.trim()) {
+      setError('Please enter the admin password.');
+      return;
+    }
+
+    setLoading(true);
+    setError('');
+
+    try {
+      await onLogin(password);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to login. Please try again.'
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <main className="admin-auth-screen">
+      <div className="admin-auth-card">
+
+        <div className="admin-auth-brand">
+          <div className="admin-auth-brand-icon">
+            <LockKeyhole size={25} />
+          </div>
+
+          <span>SECURE ADMIN ACCESS</span>
+        </div>
+
+        <div className="admin-auth-heading">
+          <h1>Welcome back</h1>
+
+          <p>
+            Enter your administrator password to access
+            the restaurant dashboard.
+          </p>
+        </div>
+
+        <form
+          className="admin-auth-form"
+          onSubmit={handleSubmit}
+        >
+          <label htmlFor="admin-password">
+            Admin password
+          </label>
+
+          <div className="admin-password-field">
+            <input
+              id="admin-password"
+              type={showPassword ? 'text' : 'password'}
+              value={password}
+              onChange={(event) => {
+                setPassword(event.target.value);
+                setError('');
+              }}
+              placeholder="Enter your password"
+              autoComplete="current-password"
+              autoFocus
+              disabled={loading}
+            />
+
+            <button
+              type="button"
+              className="admin-password-toggle"
+              onClick={() => setShowPassword((value) => !value)}
+              aria-label={
+                showPassword ? 'Hide password' : 'Show password'
+              }
+            >
+              {showPassword ? (
+                <EyeOff size={19} />
+              ) : (
+                <Eye size={19} />
+              )}
+            </button>
+          </div>
+
+          {error && (
+            <div className="admin-auth-error" role="alert">
+              <AlertCircle size={16} />
+              <span>{error}</span>
+            </div>
+          )}
+
+          <button
+            type="submit"
+            className="admin-auth-submit"
+            disabled={loading}
+          >
+            {loading ? (
+              <>
+                <LoaderCircle
+                  size={18}
+                  className="admin-auth-spinner"
+                />
+                Verifying...
+              </>
+            ) : (
+              <>
+                Unlock dashboard
+                <ArrowUpRight size={18} />
+              </>
+            )}
+          </button>
+        </form>
+
+        <div className="admin-auth-security">
+          <LockKeyhole size={15} />
+          <span>Protected administrator access</span>
+        </div>
+
+      </div>
+
+      <p className="admin-auth-footer">
+        Restaurant Management System
+      </p>
+    </main>
+  );
+}
+
+// =====================================================
+// AUTHENTICATED ADMIN WORKSPACE
+// =====================================================
+
+function AdminWorkspace({
+  token,
+  onLogout,
+}: {
+  token: string;
+  onLogout: () => void;
+}) {
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [restaurantName, setRestaurantName] = useState('QR Dine');
+
+  const [alertQueue, setAlertQueue] = useState<Order[]>([]);
+
+  const location = useLocation();
+  const navigate = useNavigate();
+
   const audioContext = useRef<AudioContext | null>(null);
 
-  // Prevent duplicate order alerts
   const knownOrderIds = useRef<Set<string>>(new Set());
   const initialLoadComplete = useRef(false);
   const requestInProgress = useRef(false);
   const playedOrderIds = useRef<Set<string>>(new Set());
 
-  // Speech timer
   const speechTimer = useRef<number | null>(null);
 
   const activeOrder = alertQueue[0] || null;
@@ -203,15 +560,23 @@ export default function AdminLayout() {
       try {
         const response = await api<SettingsResponse>('/settings');
 
-        if (active && response.settings?.restaurantName?.trim()) {
-          setRestaurantName(response.settings.restaurantName.trim());
+        if (
+          active &&
+          response.settings?.restaurantName?.trim()
+        ) {
+          setRestaurantName(
+            response.settings.restaurantName.trim()
+          );
         }
       } catch (error) {
-        console.error('Failed to load restaurant settings:', error);
+        console.error(
+          'Failed to load restaurant settings:',
+          error
+        );
       }
     };
 
-    fetchSettings();
+    void fetchSettings();
 
     return () => {
       active = false;
@@ -249,12 +614,26 @@ export default function AdminLayout() {
       void unlockAudio();
     };
 
-    document.addEventListener('pointerdown', handleFirstInteraction);
-    document.addEventListener('keydown', handleFirstInteraction);
+    document.addEventListener(
+      'pointerdown',
+      handleFirstInteraction
+    );
+
+    document.addEventListener(
+      'keydown',
+      handleFirstInteraction
+    );
 
     return () => {
-      document.removeEventListener('pointerdown', handleFirstInteraction);
-      document.removeEventListener('keydown', handleFirstInteraction);
+      document.removeEventListener(
+        'pointerdown',
+        handleFirstInteraction
+      );
+
+      document.removeEventListener(
+        'keydown',
+        handleFirstInteraction
+      );
     };
   }, [unlockAudio]);
 
@@ -283,13 +662,19 @@ export default function AdminLayout() {
       const duration = 0.24;
 
       oscillator.type = 'sine';
-      oscillator.frequency.setValueAtTime(frequency, startTime);
+
+      oscillator.frequency.setValueAtTime(
+        frequency,
+        startTime
+      );
 
       gain.gain.setValueAtTime(0.0001, startTime);
+
       gain.gain.exponentialRampToValueAtTime(
         0.18,
         startTime + 0.025
       );
+
       gain.gain.exponentialRampToValueAtTime(
         0.0001,
         startTime + duration
@@ -307,49 +692,64 @@ export default function AdminLayout() {
   // MARATHI VOICE ANNOUNCEMENT
   // ===================================================
 
-  const speakMarathiAnnouncement = useCallback((order: Order) => {
-    if (!('speechSynthesis' in window)) {
-      console.warn('Speech synthesis is not supported by this browser.');
-      return;
-    }
+  const speakMarathiAnnouncement = useCallback(
+    (order: Order) => {
+      if (!('speechSynthesis' in window)) {
+        console.warn(
+          'Speech synthesis is not supported by this browser.'
+        );
 
-    window.speechSynthesis.cancel();
+        return;
+      }
 
-    const message = getMarathiAnnouncement(order.tableNumber);
-    const utterance = new SpeechSynthesisUtterance(message);
+      window.speechSynthesis.cancel();
 
-    utterance.lang = 'mr-IN';
-    utterance.rate = 0.88;
-    utterance.pitch = 1;
-    utterance.volume = 1;
+      const message = getMarathiAnnouncement(
+        order.tableNumber
+      );
 
-    const voices = window.speechSynthesis.getVoices();
+      const utterance = new SpeechSynthesisUtterance(
+        message
+      );
 
-    const marathiVoice = voices.find(
-      (voice) =>
-        voice.lang.toLowerCase() === 'mr-in' ||
-        voice.lang.toLowerCase().startsWith('mr')
-    );
+      utterance.lang = 'mr-IN';
+      utterance.rate = 0.88;
+      utterance.pitch = 1;
+      utterance.volume = 1;
 
-    const hindiVoice = voices.find(
-      (voice) => voice.lang.toLowerCase() === 'hi-in'
-    );
+      const voices = window.speechSynthesis.getVoices();
 
-    if (marathiVoice) {
-      utterance.voice = marathiVoice;
-    } else if (hindiVoice) {
-      utterance.voice = hindiVoice;
-    }
+      const marathiVoice = voices.find(
+        (voice) =>
+          voice.lang.toLowerCase() === 'mr-in' ||
+          voice.lang.toLowerCase().startsWith('mr')
+      );
 
-    window.speechSynthesis.speak(utterance);
-  }, []);
+      const hindiVoice = voices.find(
+        (voice) =>
+          voice.lang.toLowerCase() === 'hi-in'
+      );
+
+      if (marathiVoice) {
+        utterance.voice = marathiVoice;
+      } else if (hindiVoice) {
+        utterance.voice = hindiVoice;
+      }
+
+      window.speechSynthesis.speak(utterance);
+    },
+    []
+  );
 
   // ===================================================
   // PLAY ALERT FOR CURRENT ORDER
   // ===================================================
 
   useEffect(() => {
-    if (!activeOrder || playedOrderIds.current.has(activeOrder._id)) {
+    if (
+      !activeOrder ||
+      playedOrderIds.current.has(activeOrder._id)
+    ) {
       return;
     }
 
@@ -361,7 +761,6 @@ export default function AdminLayout() {
       window.clearTimeout(speechTimer.current);
     }
 
-    // Speak after the alert melody.
     speechTimer.current = window.setTimeout(() => {
       speakMarathiAnnouncement(activeOrder);
     }, 1050);
@@ -372,7 +771,11 @@ export default function AdminLayout() {
         speechTimer.current = null;
       }
     };
-  }, [activeOrder, playOrderSound, speakMarathiAnnouncement]);
+  }, [
+    activeOrder,
+    playOrderSound,
+    speakMarathiAnnouncement,
+  ]);
 
   // ===================================================
   // GLOBAL ORDER DETECTION
@@ -384,7 +787,10 @@ export default function AdminLayout() {
     requestInProgress.current = true;
 
     try {
-      const data = await api<Order[]>('/orders');
+      const data = await adminFetch<Order[]>(
+        '/orders',
+        token
+      );
 
       const latestOrders = Array.isArray(data)
         ? [...data].sort((a, b) => {
@@ -398,7 +804,9 @@ export default function AdminLayout() {
       // First request only registers existing orders.
       if (!initialLoadComplete.current) {
         knownOrderIds.current = new Set(
-          latestOrders.map((order) => order._id).filter(Boolean)
+          latestOrders
+            .map((order) => order._id)
+            .filter(Boolean)
         );
 
         initialLoadComplete.current = true;
@@ -407,10 +815,10 @@ export default function AdminLayout() {
 
       const newOrders = latestOrders.filter(
         (order) =>
-          order._id && !knownOrderIds.current.has(order._id)
+          order._id &&
+          !knownOrderIds.current.has(order._id)
       );
 
-      // Register every detected order immediately.
       latestOrders.forEach((order) => {
         if (order._id) {
           knownOrderIds.current.add(order._id);
@@ -419,21 +827,37 @@ export default function AdminLayout() {
 
       if (newOrders.length > 0) {
         setAlertQueue((previous) => {
-          const existingIds = new Set(previous.map((order) => order._id));
+          const existingIds = new Set(
+            previous.map((order) => order._id)
+          );
 
           const uniqueNewOrders = newOrders.filter(
             (order) => !existingIds.has(order._id)
           );
 
-          return [...previous, ...uniqueNewOrders];
+          return [
+            ...previous,
+            ...uniqueNewOrders,
+          ];
         });
       }
     } catch (error) {
-      console.error('Global order listener failed:', error);
+      console.error(
+        'Global order listener failed:',
+        error
+      );
+
+      if (
+        error instanceof Error &&
+        /admin session|authentication|token/i.test(error.message)
+      ) {
+        localStorage.removeItem(ADMIN_TOKEN_KEY);
+        window.location.reload();
+      }
     } finally {
       requestInProgress.current = false;
     }
-  }, []);
+  }, [token]);
 
   // ===================================================
   // START GLOBAL LISTENER
@@ -480,7 +904,9 @@ export default function AdminLayout() {
         : location.pathname.startsWith(to)
     )?.[1] || 'Overview';
 
-  const closeSidebar = () => setSidebarOpen(false);
+  const closeSidebar = () => {
+    setSidebarOpen(false);
+  };
 
   // ===================================================
   // CLEANUP
@@ -517,8 +943,11 @@ export default function AdminLayout() {
 
       {/* SIDEBAR */}
 
-      <aside className={`sidebar ${sidebarOpen ? 'sidebar-open' : ''}`}>
-
+      <aside
+        className={`sidebar ${
+          sidebarOpen ? 'sidebar-open' : ''
+        }`}
+      >
         <div className="admin-sidebar-brand">
           <Brand name={restaurantName} />
 
@@ -532,7 +961,9 @@ export default function AdminLayout() {
           </button>
         </div>
 
-        <div className="side-label">WORKSPACE</div>
+        <div className="side-label">
+          WORKSPACE
+        </div>
 
         <nav className="admin-navigation">
           {links.map(([to, label, Icon]) => (
@@ -542,14 +973,19 @@ export default function AdminLayout() {
               end={to === '/admin'}
               onClick={closeSidebar}
               className={({ isActive }) =>
-                `admin-nav-link ${isActive ? 'active' : ''}`
+                `admin-nav-link ${
+                  isActive ? 'active' : ''
+                }`
               }
             >
               <Icon size={19} strokeWidth={1.9} />
 
               <span>{label}</span>
 
-              <ChevronRight size={15} className="nav-chevron" />
+              <ChevronRight
+                size={15}
+                className="nav-chevron"
+              />
             </NavLink>
           ))}
         </nav>
@@ -557,7 +993,6 @@ export default function AdminLayout() {
         {/* SIDEBAR BOTTOM */}
 
         <div className="admin-sidebar-bottom">
-
           <div className="sidebar-restaurant-card">
             <div className="sidebar-restaurant-icon">
               <Store size={17} />
@@ -579,6 +1014,15 @@ export default function AdminLayout() {
 
             <span className="admin-profile-status" />
           </div>
+
+          <button
+            type="button"
+            className="admin-logout-button"
+            onClick={onLogout}
+          >
+            <LogOut size={17} />
+            <span>Logout</span>
+          </button>
         </div>
       </aside>
 
@@ -589,9 +1033,7 @@ export default function AdminLayout() {
         {/* TOPBAR */}
 
         <header className="admin-topbar">
-
           <div className="admin-topbar-left">
-
             <button
               type="button"
               className="admin-menu-toggle"
@@ -615,7 +1057,14 @@ export default function AdminLayout() {
               <span>Live workspace</span>
             </div>
 
-            <div className="admin-topbar-avatar">AD</div>
+            <button
+              type="button"
+              className="admin-topbar-avatar"
+              title="Logout"
+              onClick={onLogout}
+            >
+              AD
+            </button>
           </div>
         </header>
 
@@ -624,7 +1073,6 @@ export default function AdminLayout() {
         <div className="admin-content">
           <Outlet />
         </div>
-
       </main>
 
       {/* =================================================
@@ -673,12 +1121,16 @@ export default function AdminLayout() {
               <div className="global-order-table">
                 <span>टेबल नंबर</span>
                 <strong>
-                  {getMarathiTableNumber(activeOrder.tableNumber)}
+                  {getMarathiTableNumber(
+                    activeOrder.tableNumber
+                  )}
                 </strong>
               </div>
 
               <p>
-                {getMarathiAnnouncement(activeOrder.tableNumber)}
+                {getMarathiAnnouncement(
+                  activeOrder.tableNumber
+                )}
               </p>
             </div>
 
@@ -692,7 +1144,9 @@ export default function AdminLayout() {
 
               <div>
                 <small>ORDER TOTAL</small>
-                <strong>{formatCurrency(activeOrder.total)}</strong>
+                <strong>
+                  {formatCurrency(activeOrder.total)}
+                </strong>
               </div>
             </div>
 
@@ -701,7 +1155,9 @@ export default function AdminLayout() {
             <div className="global-order-customer">
               <div>
                 <span>Customer</span>
-                <strong>{activeOrder.customerName || 'Customer'}</strong>
+                <strong>
+                  {activeOrder.customerName || 'Customer'}
+                </strong>
               </div>
 
               <div>
@@ -711,7 +1167,9 @@ export default function AdminLayout() {
 
               <div>
                 <span>Order time</span>
-                <strong>{formatOrderTime(activeOrder.createdAt)}</strong>
+                <strong>
+                  {formatOrderTime(activeOrder.createdAt)}
+                </strong>
               </div>
             </div>
 
@@ -720,7 +1178,9 @@ export default function AdminLayout() {
             <div className="global-order-items">
               <div className="global-order-items-heading">
                 <strong>Order items</strong>
-                <span>{activeOrder.items?.length || 0} items</span>
+                <span>
+                  {activeOrder.items?.length || 0} items
+                </span>
               </div>
 
               {activeOrder.items?.length ? (
@@ -731,15 +1191,18 @@ export default function AdminLayout() {
                   >
                     <div>
                       <strong>{item.name}</strong>
+
                       <small>
-                        {item.size || 'Full'} · Qty {getQuantity(item)}
+                        {item.size || 'Full'} · Qty{' '}
+                        {getQuantity(item)}
                       </small>
                     </div>
 
                     <span>
                       {item.unitPrice !== undefined
                         ? formatCurrency(
-                            Number(item.unitPrice) * getQuantity(item)
+                            Number(item.unitPrice) *
+                              getQuantity(item)
                           )
                         : `Qty ${getQuantity(item)}`}
                     </span>
@@ -759,14 +1222,17 @@ export default function AdminLayout() {
                 activeOrder.paymentStatus
               )}`}
             >
-              {getPaymentType(activeOrder.paymentStatus) === 'received' ? (
+              {getPaymentType(
+                activeOrder.paymentStatus
+              ) === 'received' ? (
                 <CheckCircle2 size={17} />
               ) : (
                 <AlertCircle size={17} />
               )}
 
               <span>
-                Payment: {getPaymentLabel(activeOrder.paymentStatus)}
+                Payment:{' '}
+                {getPaymentLabel(activeOrder.paymentStatus)}
               </span>
             </div>
 
@@ -774,7 +1240,9 @@ export default function AdminLayout() {
 
             <div className="global-order-total">
               <span>Total payable</span>
-              <strong>{formatCurrency(activeOrder.total)}</strong>
+              <strong>
+                {formatCurrency(activeOrder.total)}
+              </strong>
             </div>
 
             {/* ACTIONS */}
@@ -793,7 +1261,7 @@ export default function AdminLayout() {
                 className="global-order-next"
                 onClick={() => {
                   dismissOrderAlert();
-                  window.location.href = '/admin/orders';
+                  navigate('/admin/orders');
                 }}
               >
                 Manage orders
@@ -809,7 +1277,6 @@ export default function AdminLayout() {
           </section>
         </div>
       )}
-
     </div>
   );
 }

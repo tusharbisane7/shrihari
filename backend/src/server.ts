@@ -35,7 +35,9 @@ const PORT = Number(process.env.PORT || 5000);
 // =====================================================
 
 const configuredOrigins = process.env.FRONTEND_URL
-  ? process.env.FRONTEND_URL.split(',').map((url) => url.trim().replace(/\/$/, ''))
+  ? process.env.FRONTEND_URL
+      .split(',')
+      .map((url) => url.trim().replace(/\/$/, ''))
   : [];
 
 const allowedOrigins = [
@@ -43,22 +45,42 @@ const allowedOrigins = [
   'http://localhost:5173',
   'http://127.0.0.1:5173',
   ...configuredOrigins,
-].filter((origin, index, origins) => origins.indexOf(origin) === index);
+].filter(
+  (origin, index, origins) => origins.indexOf(origin) === index
+);
 
 const corsOptions: cors.CorsOptions = {
   origin: (origin, callback) => {
-    // Allow requests without an Origin header (curl, server-to-server, etc.)
+    // Allow requests without an Origin header
     if (!origin || allowedOrigins.includes(origin)) {
       callback(null, true);
       return;
     }
 
     console.warn(`CORS blocked origin: ${origin}`);
-    callback(new Error(`Origin ${origin} is not allowed by CORS`));
+
+    callback(
+      new Error(`Origin ${origin} is not allowed by CORS`)
+    );
   },
+
   credentials: true,
-  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization'],
+
+  methods: [
+    'GET',
+    'POST',
+    'PUT',
+    'PATCH',
+    'DELETE',
+    'OPTIONS',
+  ],
+
+  // Admin JWT is sent separately from customer Authorization tokens.
+  allowedHeaders: [
+    'Content-Type',
+    'Authorization',
+    'X-Admin-Token',
+  ],
 };
 
 app.use(cors(corsOptions));
@@ -115,7 +137,13 @@ app.use('/api', apiRouter);
 const io = new Server(server, {
   cors: {
     origin: allowedOrigins,
-    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
+    methods: [
+      'GET',
+      'POST',
+      'PUT',
+      'PATCH',
+      'DELETE',
+    ],
     credentials: true,
   },
 });
@@ -124,13 +152,17 @@ io.on('connection', (socket) => {
   console.log(`Socket connected: ${socket.id}`);
 
   socket.on('join-order', (orderId: string) => {
-    if (typeof orderId !== 'string' || !orderId.trim()) return;
+    if (typeof orderId !== 'string' || !orderId.trim()) {
+      return;
+    }
 
     socket.join(`order:${orderId}`);
   });
 
   socket.on('leave-order', (orderId: string) => {
-    if (typeof orderId !== 'string' || !orderId.trim()) return;
+    if (typeof orderId !== 'string' || !orderId.trim()) {
+      return;
+    }
 
     socket.leave(`order:${orderId}`);
   });
@@ -149,7 +181,9 @@ app.set('io', io);
 async function startServer() {
   try {
     if (!process.env.MONGODB_URI) {
-      throw new Error('MONGODB_URI is missing in environment variables');
+      throw new Error(
+        'MONGODB_URI is missing in environment variables'
+      );
     }
 
     console.log('Checking MongoDB DNS resolution...');
@@ -163,7 +197,11 @@ async function startServer() {
             return;
           }
 
-          console.log('MongoDB SRV records resolved:', addresses);
+          console.log(
+            'MongoDB SRV records resolved:',
+            addresses
+          );
+
           resolve();
         }
       );
@@ -177,17 +215,26 @@ async function startServer() {
       console.log('====================================');
       console.log('SHRI HARI BACKEND STARTED');
       console.log('====================================');
+
       console.log(`Port: ${PORT}`);
-      console.log(`Frontend: https://shruhariqr.netlify.app`);
-      console.log(`Root: https://shrihari-q74s.onrender.com/`);
-      console.log(`Health: https://shrihari-q74s.onrender.com/health`);
-      console.log(`API: https://shrihari-q74s.onrender.com/api`);
+      console.log('Frontend: https://shruhariqr.netlify.app');
+      console.log('Root: https://shrihari-q74s.onrender.com/');
+      console.log('Health: https://shrihari-q74s.onrender.com/health');
+      console.log('API: https://shrihari-q74s.onrender.com/api');
+
       console.log('Allowed Origins:');
-      allowedOrigins.forEach((origin) => console.log(`- ${origin}`));
+
+      allowedOrigins.forEach((origin) => {
+        console.log(`- ${origin}`);
+      });
+
       console.log('CORS: Enabled');
       console.log('DNS: Connected');
       console.log('MongoDB: Connected');
       console.log('Socket.IO: Enabled');
+
+      console.log('Admin authentication: Configure via environment variables');
+
       console.log('====================================');
     });
   } catch (error) {
@@ -197,9 +244,15 @@ async function startServer() {
     console.error('====================================');
     console.error('SHRI HARI DATABASE CONNECTION FAILED');
     console.error('====================================');
+
     console.error(message);
-    console.error('Check DNS, MongoDB URI and Atlas Network Access.');
-    console.error('Backend will NOT start without the database.');
+    console.error(
+      'Check DNS, MongoDB URI and Atlas Network Access.'
+    );
+    console.error(
+      'Backend will NOT start without the database.'
+    );
+
     console.error('====================================');
 
     process.exit(1);
@@ -213,7 +266,9 @@ startServer();
 // =====================================================
 
 async function shutdown(signal: string) {
-  console.log(`${signal} received. Shutting down SHRI HARI...`);
+  console.log(
+    `${signal} received. Shutting down SHRI HARI...`
+  );
 
   io.close(() => {
     console.log('SHRI HARI server stopped.');

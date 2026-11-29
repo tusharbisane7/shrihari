@@ -1,35 +1,50 @@
 
 import { Router } from 'express';
-import Table from '../../models/Table.js';
+import mongoose from 'mongoose';
 import QRCode from 'qrcode';
 
+import Table from '../../models/Table.js';
+import { requireAdmin } from '../../middleware/adminAuth.js';
+
 const router = Router();
+
+// All table management routes require admin authentication.
+router.use(requireAdmin);
+
+// =====================================================
+// GENERATE TABLE QR URL
+// =====================================================
 
 const getQrUrl = (tableNumber: string) => {
   const clientUrl = (
     process.env.CLIENT_URL || 'http://localhost:5173'
   ).replace(/\/+$/, '');
 
-  return `${clientUrl}/login?table=${encodeURIComponent(tableNumber)}`;
+  return `${clientUrl}/login?table=${encodeURIComponent(
+    tableNumber
+  )}`;
 };
 
 // =====================================================
 // GET ALL TABLES
+// ADMIN ONLY
 // GET /api/tables
 // =====================================================
 
 router.get('/', async (_req, res) => {
   try {
-    const tables = await Table.find().sort({ createdAt: 1 });
+    const tables = await Table.find().sort({
+      createdAt: 1,
+    });
 
-    res.json({
+    return res.json({
       success: true,
       tables,
     });
   } catch (error) {
     console.error('Fetch tables error:', error);
 
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: 'Failed to fetch tables',
     });
@@ -38,12 +53,15 @@ router.get('/', async (_req, res) => {
 
 // =====================================================
 // CREATE TABLE
+// ADMIN ONLY
 // POST /api/tables
 // =====================================================
 
 router.post('/', async (req, res) => {
   try {
-    const tableNumber = String(req.body.tableNumber || '').trim();
+    const tableNumber = String(
+      req.body.tableNumber || ''
+    ).trim();
 
     if (!tableNumber) {
       return res.status(400).json({
@@ -52,7 +70,9 @@ router.post('/', async (req, res) => {
       });
     }
 
-    const existingTable = await Table.findOne({ tableNumber });
+    const existingTable = await Table.findOne({
+      tableNumber,
+    });
 
     if (existingTable) {
       return res.status(409).json({
@@ -75,7 +95,7 @@ router.post('/', async (req, res) => {
       errorCorrectionLevel: 'H',
     });
 
-    res.status(201).json({
+    return res.status(201).json({
       success: true,
       message: 'Table created successfully',
       table,
@@ -91,7 +111,7 @@ router.post('/', async (req, res) => {
       });
     }
 
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: 'Failed to create table',
     });
@@ -100,11 +120,19 @@ router.post('/', async (req, res) => {
 
 // =====================================================
 // UPDATE TABLE
+// ADMIN ONLY
 // PUT /api/tables/:id
 // =====================================================
 
 router.put('/:id', async (req, res) => {
   try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid table ID',
+      });
+    }
+
     const table = await Table.findById(req.params.id);
 
     if (!table) {
@@ -115,7 +143,9 @@ router.put('/:id', async (req, res) => {
     }
 
     if (req.body.tableNumber !== undefined) {
-      const tableNumber = String(req.body.tableNumber).trim();
+      const tableNumber = String(
+        req.body.tableNumber
+      ).trim();
 
       if (!tableNumber) {
         return res.status(400).json({
@@ -126,7 +156,9 @@ router.put('/:id', async (req, res) => {
 
       const duplicate = await Table.findOne({
         tableNumber,
-        _id: { $ne: table._id },
+        _id: {
+          $ne: table._id,
+        },
       });
 
       if (duplicate) {
@@ -157,7 +189,7 @@ router.put('/:id', async (req, res) => {
       }
     );
 
-    res.json({
+    return res.json({
       success: true,
       message: 'Table updated successfully',
       table,
@@ -173,7 +205,7 @@ router.put('/:id', async (req, res) => {
       });
     }
 
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: 'Failed to update table',
     });
@@ -182,11 +214,19 @@ router.put('/:id', async (req, res) => {
 
 // =====================================================
 // GET TABLE QR
+// ADMIN ONLY
 // GET /api/tables/:id/qr
 // =====================================================
 
 router.get('/:id/qr', async (req, res) => {
   try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid table ID',
+      });
+    }
+
     const table = await Table.findById(req.params.id);
 
     if (!table) {
@@ -196,7 +236,8 @@ router.get('/:id/qr', async (req, res) => {
       });
     }
 
-    const qrUrl = table.qrUrl || getQrUrl(table.tableNumber);
+    const qrUrl =
+      table.qrUrl || getQrUrl(table.tableNumber);
 
     const qrData = await QRCode.toDataURL(qrUrl, {
       width: 400,
@@ -204,7 +245,7 @@ router.get('/:id/qr', async (req, res) => {
       errorCorrectionLevel: 'H',
     });
 
-    res.json({
+    return res.json({
       success: true,
       qrData,
       qrUrl,
@@ -212,7 +253,7 @@ router.get('/:id/qr', async (req, res) => {
   } catch (error) {
     console.error('Generate QR error:', error);
 
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: 'Failed to generate QR code',
     });

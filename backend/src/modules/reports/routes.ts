@@ -1,14 +1,17 @@
 
 import { Router, Request, Response } from 'express';
 import Order from '../../models/Order.js';
+import { requireAdmin } from '../../middleware/adminAuth.js';
 
 const router = Router();
+
+// All report endpoints require admin authentication.
+router.use(requireAdmin);
 
 router.get('/summary', async (_req: Request, res: Response) => {
   try {
     const orders = await Order.find().lean();
 
-    // Only successfully paid orders count as revenue.
     const paidOrders = orders.filter(
       (order) => order.paymentStatus === 'paid'
     );
