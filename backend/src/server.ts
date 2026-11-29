@@ -32,7 +32,6 @@ const PORT = Number(process.env.PORT || 5000);
 
 // =====================================================
 // CORS CONFIGURATION
-// LOCAL DEVELOPMENT ONLY
 // =====================================================
 
 const corsOptions: cors.CorsOptions = {
@@ -51,6 +50,22 @@ app.options(/.*/, cors(corsOptions));
 
 app.use(express.json({ limit: '5mb' }));
 app.use(express.urlencoded({ extended: true, limit: '5mb' }));
+
+// =====================================================
+// ROOT ROUTE
+// =====================================================
+
+app.get('/', (_req: Request, res: Response) => {
+  res.status(200).json({
+    success: true,
+    message: 'Welcome to Shri Hari Satvik Aahar Kendra API',
+    service: 'SHRI HARI API',
+    status: 'running',
+    health: '/health',
+    api: '/api',
+    timestamp: new Date().toISOString(),
+  });
+});
 
 // =====================================================
 // HEALTH CHECK
@@ -89,11 +104,13 @@ io.on('connection', (socket) => {
 
   socket.on('join-order', (orderId: string) => {
     if (typeof orderId !== 'string' || !orderId.trim()) return;
+
     socket.join(`order:${orderId}`);
   });
 
   socket.on('leave-order', (orderId: string) => {
     if (typeof orderId !== 'string' || !orderId.trim()) return;
+
     socket.leave(`order:${orderId}`);
   });
 
@@ -111,7 +128,7 @@ app.set('io', io);
 async function startServer() {
   try {
     if (!process.env.MONGODB_URI) {
-      throw new Error('MONGODB_URI is missing in backend/.env');
+      throw new Error('MONGODB_URI is missing in environment variables');
     }
 
     console.log('Checking MongoDB DNS resolution...');
@@ -135,14 +152,16 @@ async function startServer() {
 
     await connectDB();
 
-    server.listen(PORT, () => {
+    server.listen(PORT, '0.0.0.0', () => {
       console.log('====================================');
-      console.log('QR DINE BACKEND STARTED');
+      console.log('SHRI HARI BACKEND STARTED');
       console.log('====================================');
-      console.log(`API: http://localhost:${PORT}`);
+      console.log(`Port: ${PORT}`);
+      console.log(`Root: http://localhost:${PORT}/`);
       console.log(`Health: http://localhost:${PORT}/health`);
+      console.log(`API: http://localhost:${PORT}/api`);
       console.log(`Menu: http://localhost:${PORT}/api/menu`);
-      console.log('CORS: Enabled for local development');
+      console.log('CORS: Enabled');
       console.log('DNS: Connected');
       console.log('MongoDB: Connected');
       console.log('Socket.IO: Enabled');
@@ -153,7 +172,7 @@ async function startServer() {
       error instanceof Error ? error.message : String(error);
 
     console.error('====================================');
-    console.error('QR DINE DATABASE CONNECTION FAILED');
+    console.error('SHRI HARI DATABASE CONNECTION FAILED');
     console.error('====================================');
     console.error(message);
     console.error('Check DNS, MongoDB URI and Atlas Network Access.');
@@ -171,12 +190,12 @@ startServer();
 // =====================================================
 
 async function shutdown(signal: string) {
-  console.log(`${signal} received. Shutting down QR Dine...`);
+  console.log(`${signal} received. Shutting down SHRI HARI...`);
 
   io.close();
 
   server.close(() => {
-    console.log('QR Dine server stopped.');
+    console.log('SHRI HARI server stopped.');
     process.exit(0);
   });
 
