@@ -121,7 +121,7 @@ const links = [
 ] as const;
 
 // =====================================================
-// API HELPERS
+// ADMIN API HELPER
 // =====================================================
 
 async function adminFetch<T>(
@@ -260,9 +260,10 @@ export default function AdminLayout() {
 
   const [adminToken, setAdminToken] = useState('');
 
-  const location = useLocation();
+  // ===================================================
+  // VERIFY SAVED ADMIN SESSION
+  // ===================================================
 
-  // Verify saved token when opening admin dashboard.
   useEffect(() => {
     let active = true;
 
@@ -298,7 +299,9 @@ export default function AdminLayout() {
             setAuthStatus('unauthenticated');
           }
         }
-      } catch {
+      } catch (error) {
+        console.error('Admin session verification failed:', error);
+
         localStorage.removeItem(ADMIN_TOKEN_KEY);
 
         if (active) {
@@ -315,7 +318,10 @@ export default function AdminLayout() {
     };
   }, []);
 
-  // Login handler.
+  // ===================================================
+  // LOGIN
+  // ===================================================
+
   const handleLogin = async (password: string) => {
     const response = await fetch(`${API_URL}/admin-auth/login`, {
       method: 'POST',
@@ -345,30 +351,47 @@ export default function AdminLayout() {
     setAuthStatus('authenticated');
   };
 
-  // Logout handler.
-  const handleLogout = () => {
+  // ===================================================
+  // LOGOUT
+  // ===================================================
+
+  const handleLogout = useCallback(() => {
     localStorage.removeItem(ADMIN_TOKEN_KEY);
 
     setAdminToken('');
     setAuthStatus('unauthenticated');
-  };
+  }, []);
+
+  // ===================================================
+  // AUTH LOADING SCREEN
+  // ===================================================
 
   if (authStatus === 'checking') {
     return (
       <div className="admin-auth-loading">
-        <LoaderCircle size={30} className="admin-auth-spinner" />
+        <LoaderCircle
+          size={30}
+          className="admin-auth-spinner"
+        />
+
         <p>Verifying admin session...</p>
       </div>
     );
   }
 
+  // ===================================================
+  // LOGIN SCREEN
+  // ===================================================
+
   if (authStatus === 'unauthenticated') {
     return (
-      <AdminLogin
-        onLogin={handleLogin}
-      />
+      <AdminLogin onLogin={handleLogin} />
     );
   }
+
+  // ===================================================
+  // AUTHENTICATED WORKSPACE
+  // ===================================================
 
   return (
     <AdminWorkspace
@@ -392,7 +415,9 @@ function AdminLogin({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (
+    event: FormEvent<HTMLFormElement>
+  ) => {
     event.preventDefault();
 
     if (!password.trim()) {
@@ -548,6 +573,28 @@ function AdminWorkspace({
   const speechTimer = useRef<number | null>(null);
 
   const activeOrder = alertQueue[0] || null;
+
+  // ===================================================
+  // HANDLE INVALID / EXPIRED SESSION
+  // ===================================================
+
+  useEffect(() => {
+    const handleUnauthorized = () => {
+      onLogout();
+    };
+
+    window.addEventListener(
+      'qrDineAdminUnauthorized',
+      handleUnauthorized
+    );
+
+    return () => {
+      window.removeEventListener(
+        'qrDineAdminUnauthorized',
+        handleUnauthorized
+      );
+    };
+  }, [onLogout]);
 
   // ===================================================
   // RESTAURANT SETTINGS
@@ -851,13 +898,12 @@ function AdminWorkspace({
         error instanceof Error &&
         /admin session|authentication|token/i.test(error.message)
       ) {
-        localStorage.removeItem(ADMIN_TOKEN_KEY);
-        window.location.reload();
+        onLogout();
       }
     } finally {
       requestInProgress.current = false;
     }
-  }, [token]);
+  }, [token, onLogout]);
 
   // ===================================================
   // START GLOBAL LISTENER
