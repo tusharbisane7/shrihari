@@ -17,7 +17,9 @@ const PAYMENT_STATUSES = [
   'paid',
   'failed',
   'refunded',
-];
+] as const;
+
+type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
 
 interface CustomerRequest extends Request {
   customerSession?: {
@@ -26,6 +28,22 @@ interface CustomerRequest extends Request {
     tableNumber: string;
     expiresAt: Date;
   };
+}
+
+// Normalize Express route parameters.
+function getRouteParam(value: string | string[] | undefined): string {
+  return Array.isArray(value) ? value[0] ?? '' : value ?? '';
+}
+
+function isPaymentStatus(value: string): value is PaymentStatus {
+  return (PAYMENT_STATUSES as readonly string[]).includes(value);
+}
+
+interface CustomerSessionData {
+  sessionId: string;
+  name: string;
+  tableNumber: string;
+  expiresAt: Date;
 }
 
 function hashToken(token: string) {
@@ -88,7 +106,7 @@ async function requireCustomerSession(
       expiresAt: session.expiresAt,
     };
 
-    next();
+    return next();
   } catch (error) {
     console.error('Customer session verification error:', error);
 
@@ -99,9 +117,7 @@ async function requireCustomerSession(
   }
 }
 
-// =====================================================
 // CREATE CUSTOMER SESSION
-// =====================================================
 
 router.post('/session', async (req: Request, res: Response) => {
   try {
@@ -147,9 +163,7 @@ router.post('/session', async (req: Request, res: Response) => {
   }
 });
 
-// =====================================================
 // GET CURRENT CUSTOMER ORDERS
-// =====================================================
 
 router.get(
   '/mine',
@@ -172,23 +186,33 @@ router.get(
   }
 );
 
-// =====================================================
 // GET ONE CUSTOMER ORDER
-// =====================================================
 
 router.get(
   '/mine/:identifier',
   requireCustomerSession,
   async (req: CustomerRequest, res: Response) => {
     try {
+      const identifier = getRouteParam(req.params.identifier);
+
+      if (!identifier) {
+        return res.status(400).json({
+          success: false,
+          message: 'Order identifier is required.',
+        });
+      }
+
+      const conditions: Record<string, unknown>[] = [
+        { orderNumber: identifier },
+      ];
+
+      if (mongoose.Types.ObjectId.isValid(identifier)) {
+        conditions.push({ _id: identifier });
+      }
+
       const order = await Order.findOne({
         sessionId: req.customerSession!.sessionId,
-        $or: [
-          ...(mongoose.Types.ObjectId.isValid(req.params.identifier)
-            ? [{ _id: req.params.identifier }]
-            : []),
-          { orderNumber: req.params.identifier },
-        ],
+        $or: conditions,
       });
 
       if (!order) {
@@ -213,9 +237,7 @@ router.get(
   }
 );
 
-// =====================================================
 // CREATE ORDER
-// =====================================================
 
 router.post(
   '/',
@@ -248,19 +270,13 @@ router.post(
         tableNumber: session.tableNumber,
         sessionId: session.sessionId,
         sessionExpiresAt: session.expiresAt,
-
         items: req.body.items,
         subtotal: req.body.subtotal,
         total: req.body.total,
         utr,
-
         orderNumber: `QD-${Date.now().toString().slice(-7)}`,
-
         status: 'Confirmed',
-
-        // Always use lowercase values matching the Order model.
         paymentStatus: 'received',
-
         statusHistory: [
           {
             status: 'Confirmed',
@@ -286,18 +302,13 @@ router.post(
       return res.status(400).json({
         success: false,
         message: 'Unable to create order.',
-        error:
-          error instanceof Error
-            ? error.message
-            : 'Unknown error',
+        error: error instanceof Error ? error.message : 'Unknown error',
       });
     }
   }
 );
 
-// =====================================================
 // ADMIN: GET ALL ORDERS
-// =====================================================
 
 router.get('/', async (_req: Request, res: Response) => {
   try {
@@ -314,9 +325,7 @@ router.get('/', async (_req: Request, res: Response) => {
   }
 });
 
-// =====================================================
 // ADMIN: UPDATE ORDER STATUS
-// =====================================================
 
 router.patch('/:identifier/status', async (req: Request, res: Response) => {
   try {
@@ -329,7 +338,16 @@ router.patch('/:identifier/status', async (req: Request, res: Response) => {
       });
     }
 
-    const order = await findOrder(req.params.identifier);
+    const identifier = getRouteParam(req.params.identifier);
+
+    if (!identifier) {
+      return res.status(400).json({
+        success: false,
+        message: 'Order identifier is required.',
+      });
+    }
+
+    const order = await findOrder(identifier);
 
     if (!order) {
       return res.status(404).json({
@@ -364,15 +382,12 @@ router.patch('/:identifier/status', async (req: Request, res: Response) => {
     return res.status(500).json({
       success: false,
       message: 'Unable to update order status.',
-      error:
-        error instanceof Error ? error.message : 'Unknown error',
+      error: error instanceof Error ? error.message : 'Unknown error',
     });
   }
 });
 
-// =====================================================
 // ADMIN: UPDATE PAYMENT STATUS
-// =====================================================
 
 router.patch('/:identifier/payment', async (req: Request, res: Response) => {
   try {
@@ -388,10 +403,9 @@ router.patch('/:identifier/payment', async (req: Request, res: Response) => {
       });
     }
 
-    // Convert Pending, Received, Failed to lowercase automatically.
     const paymentStatus = rawPaymentStatus.trim().toLowerCase();
 
-    if (!PAYMENT_STATUSES.includes(paymentStatus)) {
+    if (!isPaymentStatus(paymentStatus)) {
       return res.status(400).json({
         success: false,
         message: 'Invalid payment status.',
@@ -400,7 +414,16 @@ router.patch('/:identifier/payment', async (req: Request, res: Response) => {
       });
     }
 
-    const order = await findOrder(req.params.identifier);
+    const identifier = getRouteParam(req.params.identifier);
+
+    if (!identifier) {
+      return res.status(400).json({
+        success: false,
+        message: 'Order identifier is required.',
+      });
+    }
+
+    const order = await findOrder(identifier);
 
     if (!order) {
       return res.status(404).json({
@@ -429,8 +452,7 @@ router.patch('/:identifier/payment', async (req: Request, res: Response) => {
     return res.status(500).json({
       success: false,
       message: 'Unable to update payment status.',
-      error:
-        error instanceof Error ? error.message : 'Unknown error',
+      error: error instanceof Error ? error.message : 'Unknown error',
     });
   }
 });

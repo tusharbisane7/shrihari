@@ -1,5 +1,20 @@
 
-import { Schema, model } from 'mongoose';
+import {
+  Schema,
+  model,
+  type InferSchemaType,
+} from 'mongoose';
+
+export const PAYMENT_STATUSES = [
+  'pending',
+  'verification',
+  'received',
+  'paid',
+  'failed',
+  'refunded',
+] as const;
+
+export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
 
 // =====================================================
 // ORDER ITEM SCHEMA
@@ -141,23 +156,14 @@ const orderSchema = new Schema(
       default: '',
     },
 
-    // PAYMENT STATUS
     paymentStatus: {
       type: String,
-      enum: [
-        'pending',
-        'verification',
-        'received',
-        'paid',
-        'failed',
-        'refunded',
-      ],
+      enum: PAYMENT_STATUSES,
       default: 'pending',
       lowercase: true,
       trim: true,
     },
 
-    // ORDER STATUS
     status: {
       type: String,
       default: 'Payment verification',
@@ -211,8 +217,10 @@ orderSchema.index(
 );
 
 // =====================================================
-// EXPORT
+// TYPES AND EXPORT
 // =====================================================
+
+export type OrderData = InferSchemaType<typeof orderSchema>;
 
 const Order = model('Order', orderSchema);
 
