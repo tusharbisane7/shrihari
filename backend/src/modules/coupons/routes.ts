@@ -44,9 +44,7 @@ function hashToken(token: string): string {
     .digest('hex');
 }
 
-function isCouponType(
-  value: string
-): value is CouponType {
+function isCouponType(value: string): value is CouponType {
   return (
     COUPON_TYPES as readonly string[]
   ).includes(value);
@@ -69,9 +67,7 @@ function parseDate(value: unknown): Date | null {
 
   const date = new Date(value);
 
-  return Number.isNaN(date.getTime())
-    ? null
-    : date;
+  return Number.isNaN(date.getTime()) ? null : date;
 }
 
 function roundMoney(value: number): number {
@@ -98,25 +94,19 @@ function getCouponDiscount(
   let discount = 0;
 
   if (coupon.discountType === 'percentage') {
-    discount =
-      subtotal * (coupon.discountValue / 100);
+    discount = subtotal * (coupon.discountValue / 100);
 
     if (
       coupon.maxDiscount !== null &&
       coupon.maxDiscount !== undefined
     ) {
-      discount = Math.min(
-        discount,
-        coupon.maxDiscount
-      );
+      discount = Math.min(discount, coupon.maxDiscount);
     }
   } else {
     discount = coupon.discountValue;
   }
 
-  return roundMoney(
-    Math.min(discount, subtotal)
-  );
+  return roundMoney(Math.min(discount, subtotal));
 }
 
 function isCouponAvailable(
@@ -130,9 +120,7 @@ function isCouponAvailable(
   now = new Date()
 ): boolean {
   if (!coupon.isActive) return false;
-
   if (coupon.startsAt > now) return false;
-
   if (coupon.expiresAt <= now) return false;
 
   if (
@@ -198,10 +186,7 @@ async function requireCustomerSession(
 
     return next();
   } catch (error) {
-    console.error(
-      'Coupon customer session error:',
-      error
-    );
+    console.error('Coupon customer session error:', error);
 
     return res.status(500).json({
       success: false,
@@ -221,7 +206,6 @@ router.post(
   async (req: CustomerRequest, res: Response) => {
     try {
       const code = normalizeCode(req.body.code);
-
       const subtotal = Number(req.body.subtotal);
 
       if (!code || code.length > 30) {
@@ -231,19 +215,14 @@ router.post(
         });
       }
 
-      if (
-        !Number.isFinite(subtotal) ||
-        subtotal <= 0
-      ) {
+      if (!Number.isFinite(subtotal) || subtotal <= 0) {
         return res.status(400).json({
           success: false,
           message: 'Invalid order amount.',
         });
       }
 
-      const coupon = await Coupon.findOne({
-        code,
-      });
+      const coupon = await Coupon.findOne({ code });
 
       if (!coupon) {
         return res.status(404).json({
@@ -303,14 +282,11 @@ router.post(
         subtotal
       );
 
-      const total = roundMoney(
-        Math.max(0, subtotal - discount)
-      );
+      const total = roundMoney(Math.max(0, subtotal - discount));
 
       return res.json({
         success: true,
         message: 'Coupon applied successfully.',
-
         coupon: {
           code: coupon.code,
           description: coupon.description,
@@ -319,16 +295,12 @@ router.post(
           maxDiscount: coupon.maxDiscount,
           discountAmount: discount,
         },
-
         subtotal,
         total,
         discount,
       });
     } catch (error) {
-      console.error(
-        'Validate coupon error:',
-        error
-      );
+      console.error('Validate coupon error:', error);
 
       return res.status(500).json({
         success: false,
@@ -349,9 +321,7 @@ router.get(
   async (_req: Request, res: Response) => {
     try {
       const coupons = await Coupon.find()
-        .sort({
-          createdAt: -1,
-        })
+        .sort({ createdAt: -1 })
         .lean();
 
       return res.json({
@@ -359,10 +329,7 @@ router.get(
         coupons,
       });
     } catch (error) {
-      console.error(
-        'Fetch coupons error:',
-        error
-      );
+      console.error('Fetch coupons error:', error);
 
       return res.status(500).json({
         success: false,
@@ -382,9 +349,7 @@ router.post(
   requireAdmin,
   async (req: Request, res: Response) => {
     try {
-      const rawPrefix = String(
-        req.body.prefix || 'FESTIVE'
-      )
+      const rawPrefix = String(req.body.prefix || 'FESTIVE')
         .trim()
         .toUpperCase();
 
@@ -408,9 +373,7 @@ router.post(
         code = generateRandomCode(prefix);
         attempts += 1;
 
-        const existing = await Coupon.exists({
-          code,
-        });
+        const existing = await Coupon.exists({ code });
 
         if (!existing) {
           break;
@@ -429,10 +392,7 @@ router.post(
         code,
       });
     } catch (error) {
-      console.error(
-        'Generate coupon code error:',
-        error
-      );
+      console.error('Generate coupon code error:', error);
 
       return res.status(500).json({
         success: false,
@@ -462,13 +422,8 @@ router.post(
         req.body.discountType || ''
       ).trim();
 
-      const discountValue = Number(
-        req.body.discountValue
-      );
-
-      const minOrderAmount = Number(
-        req.body.minOrderAmount ?? 0
-      );
+      const discountValue = Number(req.body.discountValue);
+      const minOrderAmount = Number(req.body.minOrderAmount ?? 0);
 
       const maxDiscount =
         req.body.maxDiscount === '' ||
@@ -483,9 +438,7 @@ router.post(
           ? new Date()
           : parseDate(req.body.startsAt);
 
-      const expiresAt = parseDate(
-        req.body.expiresAt
-      );
+      const expiresAt = parseDate(req.body.expiresAt);
 
       const usageLimit =
         req.body.usageLimit === '' ||
@@ -495,13 +448,9 @@ router.post(
           : Number(req.body.usageLimit);
 
       const isActive =
-        req.body.isActive === undefined
-          ? true
-          : req.body.isActive;
+        req.body.isActive === undefined ? true : req.body.isActive;
 
-      if (
-        !/^[A-Z0-9-]{3,30}$/.test(code)
-      ) {
+      if (!/^[A-Z0-9-]{3,30}$/.test(code)) {
         return res.status(400).json({
           success: false,
           message:
@@ -509,9 +458,7 @@ router.post(
         });
       }
 
-      if (
-        !isCouponType(discountType)
-      ) {
+      if (!isCouponType(discountType)) {
         return res.status(400).json({
           success: false,
           message: 'Invalid discount type.',
@@ -519,10 +466,7 @@ router.post(
         });
       }
 
-      if (
-        !Number.isFinite(discountValue) ||
-        discountValue <= 0
-      ) {
+      if (!Number.isFinite(discountValue) || discountValue <= 0) {
         return res.status(400).json({
           success: false,
           message: 'Discount value must be greater than zero.',
@@ -539,10 +483,7 @@ router.post(
         });
       }
 
-      if (
-        !Number.isFinite(minOrderAmount) ||
-        minOrderAmount < 0
-      ) {
+      if (!Number.isFinite(minOrderAmount) || minOrderAmount < 0) {
         return res.status(400).json({
           success: false,
           message: 'Invalid minimum order amount.',
@@ -560,10 +501,7 @@ router.post(
         });
       }
 
-      if (
-        discountType === 'flat' &&
-        maxDiscount !== null
-      ) {
+      if (discountType === 'flat' && maxDiscount !== null) {
         return res.status(400).json({
           success: false,
           message:
@@ -571,11 +509,7 @@ router.post(
         });
       }
 
-      if (
-        !expiresAt ||
-        !startsAt ||
-        expiresAt <= startsAt
-      ) {
+      if (!expiresAt || !startsAt || expiresAt <= startsAt) {
         return res.status(400).json({
           success: false,
           message: 'Please provide valid coupon dates.',
@@ -584,10 +518,7 @@ router.post(
 
       if (
         usageLimit !== null &&
-        (
-          !Number.isInteger(usageLimit) ||
-          usageLimit < 1
-        )
+        (!Number.isInteger(usageLimit) || usageLimit < 1)
       ) {
         return res.status(400).json({
           success: false,
@@ -602,9 +533,7 @@ router.post(
         });
       }
 
-      const existing = await Coupon.findOne({
-        code,
-      });
+      const existing = await Coupon.findOne({ code });
 
       if (existing) {
         return res.status(409).json({
@@ -632,10 +561,7 @@ router.post(
         coupon,
       });
     } catch (error) {
-      console.error(
-        'Create coupon error:',
-        error
-      );
+      console.error('Create coupon error:', error);
 
       if (
         error instanceof Error &&
@@ -652,9 +578,7 @@ router.post(
         success: false,
         message: 'Unable to create coupon.',
         error:
-          error instanceof Error
-            ? error.message
-            : 'Unknown error',
+          error instanceof Error ? error.message : 'Unknown error',
       });
     }
   }
@@ -670,7 +594,8 @@ router.patch(
   requireAdmin,
   async (req: Request, res: Response) => {
     try {
-      const { id } = req.params;
+      // FIX: Express route params may be string | string[].
+      const id = String(req.params.id ?? '');
 
       if (!id || !/^[a-f\d]{24}$/i.test(id)) {
         return res.status(400).json({
@@ -702,9 +627,7 @@ router.patch(
 
         const duplicate = await Coupon.findOne({
           code,
-          _id: {
-            $ne: coupon._id,
-          },
+          _id: { $ne: coupon._id },
         });
 
         if (duplicate) {
@@ -751,10 +674,7 @@ router.patch(
         if (
           !Number.isFinite(value) ||
           value <= 0 ||
-          (
-            coupon.discountType === 'percentage' &&
-            value > 100
-          )
+          (coupon.discountType === 'percentage' && value > 100)
         ) {
           return res.status(400).json({
             success: false,
@@ -780,8 +700,7 @@ router.patch(
 
       if (body.maxDiscount !== undefined) {
         const value =
-          body.maxDiscount === null ||
-          body.maxDiscount === ''
+          body.maxDiscount === null || body.maxDiscount === ''
             ? null
             : Number(body.maxDiscount);
 
@@ -796,9 +715,7 @@ router.patch(
         }
 
         coupon.maxDiscount =
-          coupon.discountType === 'percentage'
-            ? value
-            : null;
+          coupon.discountType === 'percentage' ? value : null;
       }
 
       if (coupon.discountType === 'flat') {
@@ -833,8 +750,7 @@ router.patch(
 
       if (body.usageLimit !== undefined) {
         const value =
-          body.usageLimit === null ||
-          body.usageLimit === ''
+          body.usageLimit === null || body.usageLimit === ''
             ? null
             : Number(body.usageLimit);
 
@@ -875,10 +791,7 @@ router.patch(
         coupon,
       });
     } catch (error) {
-      console.error(
-        'Update coupon error:',
-        error
-      );
+      console.error('Update coupon error:', error);
 
       if (
         error instanceof Error &&
@@ -895,9 +808,7 @@ router.patch(
         success: false,
         message: 'Unable to update coupon.',
         error:
-          error instanceof Error
-            ? error.message
-            : 'Unknown error',
+          error instanceof Error ? error.message : 'Unknown error',
       });
     }
   }
@@ -913,7 +824,8 @@ router.delete(
   requireAdmin,
   async (req: Request, res: Response) => {
     try {
-      const { id } = req.params;
+      // FIX: Express route params may be string | string[].
+      const id = String(req.params.id ?? '');
 
       if (!id || !/^[a-f\d]{24}$/i.test(id)) {
         return res.status(400).json({
@@ -938,10 +850,7 @@ router.delete(
         message: 'Coupon deleted successfully.',
       });
     } catch (error) {
-      console.error(
-        'Delete coupon error:',
-        error
-      );
+      console.error('Delete coupon error:', error);
 
       return res.status(500).json({
         success: false,
