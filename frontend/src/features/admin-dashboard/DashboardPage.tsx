@@ -1,4 +1,3 @@
-
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   IndianRupee,
@@ -15,6 +14,7 @@ import {
   ChefHat,
   PackageCheck,
   CalendarDays,
+  Zap,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 
@@ -178,7 +178,9 @@ export default function DashboardPage() {
       setSoundEnabled(true);
     } catch (err) {
       console.error('Unable to activate notification sound:', err);
-      setError('Unable to activate sound. Please check your browser settings.');
+      setError(
+        'Unable to activate sound. Please check your browser settings.'
+      );
     }
   };
 
@@ -203,7 +205,6 @@ export default function DashboardPage() {
         { frequency: 1760, delay: 2.4, duration: 0.72 },
       ];
 
-      // Each new order receives a complete alert.
       for (let orderIndex = 0; orderIndex < numberOfOrders; orderIndex++) {
         const orderOffset = orderIndex * 3.5;
 
@@ -270,28 +271,25 @@ export default function DashboardPage() {
             })
           : [];
 
-        // First request establishes existing orders.
-        // Existing orders should not trigger alerts.
         if (!initialLoadComplete.current) {
           knownOrderIds.current = new Set(
-            latestOrders.map(order => order._id)
+            latestOrders.map((order) => order._id)
           );
 
           initialLoadComplete.current = true;
         } else {
           const newOrders = latestOrders.filter(
-            order =>
+            (order) =>
               order._id && !knownOrderIds.current.has(order._id)
           );
 
-          // Mark all detected orders as seen.
-          latestOrders.forEach(order => {
+          latestOrders.forEach((order) => {
             knownOrderIds.current.add(order._id);
           });
 
           if (newOrders.length > 0) {
             const newNotifications: Notification[] = newOrders.map(
-              order => ({
+              (order) => ({
                 id: order._id,
                 order,
                 time: new Date(),
@@ -299,15 +297,11 @@ export default function DashboardPage() {
               })
             );
 
-            setNotifications(previous => [
-              ...newNotifications,
-              ...previous,
-            ].slice(0, 30));
+            setNotifications((previous) =>
+              [...newNotifications, ...previous].slice(0, 30)
+            );
 
-            // Show the first new order in the popup.
-            setNewOrderPopup(current => current || newOrders[0]);
-
-            // Play one long alert for every new order.
+            setNewOrderPopup((current) => current || newOrders[0]);
             playAlertSound(newOrders.length);
           }
         }
@@ -349,22 +343,22 @@ export default function DashboardPage() {
   // ===================================================
 
   const todaysOrders = useMemo(
-    () => orders.filter(order => isToday(order.createdAt)),
+    () => orders.filter((order) => isToday(order.createdAt)),
     [orders]
   );
 
-  const receivedOrders = todaysOrders.filter(order =>
+  const receivedOrders = todaysOrders.filter((order) =>
     ['received', 'paid', 'verified', 'success', 'successful'].includes(
       normalize(order.paymentStatus)
     )
   );
 
   const pendingPayments = todaysOrders.filter(
-    order => getPaymentStatus(order.paymentStatus) === 'pending'
+    (order) => getPaymentStatus(order.paymentStatus) === 'pending'
   );
 
   const failedPayments = todaysOrders.filter(
-    order => getPaymentStatus(order.paymentStatus) === 'failed'
+    (order) => getPaymentStatus(order.paymentStatus) === 'failed'
   );
 
   const receivedAmount = receivedOrders.reduce(
@@ -372,20 +366,20 @@ export default function DashboardPage() {
     0
   );
 
-  const preparingOrders = todaysOrders.filter(order =>
+  const preparingOrders = todaysOrders.filter((order) =>
     ['preparing', 'in preparation', 'being prepared'].includes(
       normalize(order.status)
     )
   );
 
-  const completedOrders = todaysOrders.filter(order =>
+  const completedOrders = todaysOrders.filter((order) =>
     ['completed', 'served', 'delivered'].includes(
       normalize(order.status)
     )
   );
 
   const unreadCount = notifications.filter(
-    notification => !notification.read
+    (notification) => !notification.read
   ).length;
 
   const recentOrders = orders.slice(0, 6);
@@ -395,11 +389,9 @@ export default function DashboardPage() {
   // ===================================================
 
   const openNotification = (notification: Notification) => {
-    setNotifications(previous =>
-      previous.map(item =>
-        item.id === notification.id
-          ? { ...item, read: true }
-          : item
+    setNotifications((previous) =>
+      previous.map((item) =>
+        item.id === notification.id ? { ...item, read: true } : item
       )
     );
 
@@ -408,8 +400,8 @@ export default function DashboardPage() {
   };
 
   const markAllRead = () => {
-    setNotifications(previous =>
-      previous.map(item => ({
+    setNotifications((previous) =>
+      previous.map((item) => ({
         ...item,
         read: true,
       }))
@@ -427,159 +419,160 @@ export default function DashboardPage() {
 
   return (
     <div className="admin-dashboard">
+      {/* GOLDEN-AMBER EXECUTIVE HERO HEADER */}
+      <div className="dashboard-hero-banner">
+        <div className="dash-hero-pattern" aria-hidden="true" />
 
-      {/* TOP HEADER */}
-
-      <div className="dashboard-topbar">
-        <SectionTitle
-          eyebrow="OVERVIEW"
-          title="Good afternoon, Admin"
-          description="Here is what is happening in your restaurant today."
-        />
-
-        <div className="dashboard-top-actions">
-
-          {/* SOUND ACTIVATION - NO OFF BUTTON */}
-
-          <button
-            type="button"
-            className={`dashboard-sound-btn ${soundEnabled ? 'enabled' : ''}`}
-            onClick={enableSound}
-            disabled={soundEnabled}
-            title={
-              soundEnabled
-                ? 'Order alerts are active'
-                : 'Activate order alerts'
-            }
-          >
-            <Volume2 size={18} />
-
-            <span>
-              {soundEnabled ? 'Sound active' : 'Activate sound'}
+        <div className="dashboard-topbar">
+          <div className="dash-title-wrap">
+            <span className="dash-kicker-pill">
+              <Zap size={12} />
+              SHRI HARI COMMAND
             </span>
+            <SectionTitle
+              eyebrow="OVERVIEW"
+              title="Good afternoon, Admin"
+              description="Here is what is happening in your restaurant today."
+            />
+          </div>
 
-            <span className="sound-status-dot" />
-          </button>
-
-          {/* NOTIFICATION BELL */}
-
-          <div className="dashboard-notification-wrapper">
+          <div className="dashboard-top-actions">
+            {/* SOUND ACTIVATION BUTTON WITH BLINKER */}
             <button
               type="button"
-              className={`dashboard-bell-btn ${
-                notificationOpen ? 'active' : ''
+              className={`dashboard-sound-btn ${
+                soundEnabled ? 'enabled' : ''
               }`}
-              onClick={() =>
-                setNotificationOpen(value => !value)
+              onClick={enableSound}
+              disabled={soundEnabled}
+              title={
+                soundEnabled
+                  ? 'Order alerts are active'
+                  : 'Activate order alerts'
               }
-              aria-label="Open notifications"
             >
-              <Bell size={20} />
+              <Volume2 size={17} />
 
-              {unreadCount > 0 && (
-                <span className="notification-count">
-                  {unreadCount > 99 ? '99+' : unreadCount}
-                </span>
-              )}
+              <span>
+                {soundEnabled ? 'Sound active' : 'Activate sound'}
+              </span>
+
+              <span className="sound-status-dot" />
             </button>
 
-            {notificationOpen && (
-              <>
-                <button
-                  type="button"
-                  className="notification-dismiss-layer"
-                  aria-label="Close notifications"
-                  onClick={() => setNotificationOpen(false)}
-                />
+            {/* NOTIFICATION BELL */}
+            <div className="dashboard-notification-wrapper">
+              <button
+                type="button"
+                className={`dashboard-bell-btn ${
+                  notificationOpen ? 'active' : ''
+                } ${unreadCount > 0 ? 'has-unread' : ''}`}
+                onClick={() => setNotificationOpen((value) => !value)}
+                aria-label="Open notifications"
+              >
+                <Bell size={19} />
 
-                <div className="dashboard-notification-dropdown">
+                {unreadCount > 0 && (
+                  <span className="notification-count">
+                    {unreadCount > 99 ? '99+' : unreadCount}
+                  </span>
+                )}
+              </button>
 
-                  <div className="notification-dropdown-header">
-                    <div>
-                      <h3>Notifications</h3>
-                      <p>
-                        {unreadCount} unread notification
-                        {unreadCount === 1 ? '' : 's'}
-                      </p>
+              {notificationOpen && (
+                <>
+                  <button
+                    type="button"
+                    className="notification-dismiss-layer"
+                    aria-label="Close notifications"
+                    onClick={() => setNotificationOpen(false)}
+                  />
+
+                  <div className="dashboard-notification-dropdown">
+                    <div className="notification-dropdown-header">
+                      <div>
+                        <h3>Notifications</h3>
+                        <p>
+                          {unreadCount} unread notification
+                          {unreadCount === 1 ? '' : 's'}
+                        </p>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={markAllRead}
+                        disabled={unreadCount === 0}
+                      >
+                        Mark all read
+                      </button>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={markAllRead}
-                      disabled={unreadCount === 0}
-                    >
-                      Mark all read
-                    </button>
+                    <div className="notification-list">
+                      {notifications.length > 0 ? (
+                        notifications.map((notification) => (
+                          <button
+                            type="button"
+                            key={notification.id}
+                            className={`notification-item ${
+                              notification.read ? 'read' : 'unread'
+                            }`}
+                            onClick={() => openNotification(notification)}
+                          >
+                            <span className="notification-item-icon">
+                              <ShoppingBag size={16} />
+                            </span>
+
+                            <span className="notification-item-content">
+                              <strong>
+                                New order {notification.order.orderNumber}
+                              </strong>
+
+                              <small>
+                                {notification.order.customerName} · Table{' '}
+                                {notification.order.tableNumber}
+                              </small>
+
+                              <small>
+                                {formatCurrency(notification.order.total)}{' '}
+                                ·{' '}
+                                {getPaymentLabel(
+                                  notification.order.paymentStatus
+                                )}
+                              </small>
+
+                              <time>
+                                {notification.time.toLocaleTimeString(
+                                  [],
+                                  {
+                                    hour: '2-digit',
+                                    minute: '2-digit',
+                                  }
+                                )}
+                              </time>
+                            </span>
+
+                            {!notification.read && (
+                              <span className="notification-unread-dot" />
+                            )}
+                          </button>
+                        ))
+                      ) : (
+                        <div className="notification-empty">
+                          <Bell size={24} />
+                          <strong>No notifications yet</strong>
+                          <span>New orders will appear here.</span>
+                        </div>
+                      )}
+                    </div>
                   </div>
-
-                  <div className="notification-list">
-                    {notifications.length > 0 ? (
-                      notifications.map(notification => (
-                        <button
-                          type="button"
-                          key={notification.id}
-                          className={`notification-item ${
-                            notification.read ? 'read' : 'unread'
-                          }`}
-                          onClick={() =>
-                            openNotification(notification)
-                          }
-                        >
-                          <span className="notification-item-icon">
-                            <ShoppingBag size={17} />
-                          </span>
-
-                          <span className="notification-item-content">
-                            <strong>
-                              New order {notification.order.orderNumber}
-                            </strong>
-
-                            <small>
-                              {notification.order.customerName} · Table{' '}
-                              {notification.order.tableNumber}
-                            </small>
-
-                            <small>
-                              {formatCurrency(notification.order.total)} ·{' '}
-                              {getPaymentLabel(
-                                notification.order.paymentStatus
-                              )}
-                            </small>
-
-                            <time>
-                              {notification.time.toLocaleTimeString(
-                                [],
-                                {
-                                  hour: '2-digit',
-                                  minute: '2-digit',
-                                }
-                              )}
-                            </time>
-                          </span>
-
-                          {!notification.read && (
-                            <span className="notification-unread-dot" />
-                          )}
-                        </button>
-                      ))
-                    ) : (
-                      <div className="notification-empty">
-                        <Bell size={24} />
-                        <strong>No notifications yet</strong>
-                        <span>New orders will appear here.</span>
-                      </div>
-                    )}
-                  </div>
-
-                </div>
-              </>
-            )}
+                </>
+              )}
+            </div>
           </div>
         </div>
       </div>
 
-      {/* LIVE REFRESH */}
-
+      {/* LIVE REFRESH BAR */}
       <div className="dashboard-live-row">
         <div className="dashboard-live-status">
           <span className="dashboard-live-dot" />
@@ -593,25 +586,20 @@ export default function DashboardPage() {
           onClick={() => loadOrders(true)}
           disabled={refreshing}
         >
-          <RefreshCw
-            size={15}
-            className={refreshing ? 'spin' : ''}
-          />
-          Refresh
+          <RefreshCw size={15} className={refreshing ? 'spin' : ''} />
+          <span>{refreshing ? 'Syncing...' : 'Refresh'}</span>
         </button>
       </div>
 
-      {/* ERROR */}
-
+      {/* ERROR BANNER */}
       {error && (
-        <div className="dashboard-error">
+        <div className="dashboard-error" role="alert">
           <AlertCircle size={17} />
-          {error}
+          <span>{error}</span>
         </div>
       )}
 
-      {/* STATS */}
-
+      {/* KPI STATS GRID */}
       <div className="stats-grid">
         <StatCard
           label="Payments received today"
@@ -642,8 +630,7 @@ export default function DashboardPage() {
         />
       </div>
 
-      {/* PAYMENT SUMMARY */}
-
+      {/* PAYMENT SUMMARY SECTION */}
       <section className="dashboard-payment-section">
         <div className="dashboard-section-heading">
           <div>
@@ -651,14 +638,13 @@ export default function DashboardPage() {
             <h2>Today's payments</h2>
           </div>
 
-          <CreditCard size={21} />
+          <CreditCard size={20} />
         </div>
 
         <div className="dashboard-payment-grid">
-
           <div className="payment-summary-card received">
             <div className="payment-summary-icon">
-              <CheckCircle2 size={19} />
+              <CheckCircle2 size={18} />
             </div>
 
             <div>
@@ -670,7 +656,7 @@ export default function DashboardPage() {
 
           <div className="payment-summary-card pending">
             <div className="payment-summary-icon">
-              <Clock size={19} />
+              <Clock size={18} />
             </div>
 
             <div>
@@ -682,7 +668,7 @@ export default function DashboardPage() {
 
           <div className="payment-summary-card failed">
             <div className="payment-summary-icon">
-              <AlertCircle size={19} />
+              <AlertCircle size={18} />
             </div>
 
             <div>
@@ -691,7 +677,6 @@ export default function DashboardPage() {
               <span>Requires attention</span>
             </div>
           </div>
-
         </div>
 
         <p className="dashboard-payment-note">
@@ -700,12 +685,9 @@ export default function DashboardPage() {
         </p>
       </section>
 
-      {/* LOWER DASHBOARD */}
-
+      {/* LOWER DASHBOARD: RECENT ORDERS + QUICK ACTIONS */}
       <div className="dashboard-lower">
-
         {/* RECENT ORDERS */}
-
         <section className="panel dashboard-recent-panel">
           <div className="panel-heading">
             <div>
@@ -713,24 +695,25 @@ export default function DashboardPage() {
               <h2>Recent orders</h2>
             </div>
 
-            <button
-              type="button"
-              onClick={() => navigate('/admin/orders')}
-            >
-              View all
+            <button type="button" onClick={() => navigate('/admin/orders')}>
+              <span>View all</span>
               <ArrowUpRight size={15} />
             </button>
           </div>
 
           {loading ? (
-            <p className="muted">
+            <div className="dashboard-loading-inline">
               <RefreshCw size={16} className="spin" />
-              Loading orders...
-            </p>
+              <span>Loading orders...</span>
+            </div>
           ) : recentOrders.length > 0 ? (
             <div className="dashboard-recent-list">
-              {recentOrders.map(order => (
-                <div className="recent-order" key={order._id}>
+              {recentOrders.map((order, idx) => (
+                <div
+                  className="recent-order"
+                  key={order._id}
+                  style={{ animationDelay: `${idx * 55}ms` }}
+                >
                   <div className="recent-order-main">
                     <div className="recent-order-icon">
                       <ShoppingBag size={17} />
@@ -743,28 +726,22 @@ export default function DashboardPage() {
                         {order.customerName} · Table {order.tableNumber}
                       </small>
 
-                      <small>
-                        {formatOrderTime(order.createdAt)}
-                      </small>
+                      <small>{formatOrderTime(order.createdAt)}</small>
                     </div>
                   </div>
 
                   <div className="recent-order-right">
-                    <strong>
-                      {formatCurrency(order.total)}
-                    </strong>
+                    <strong>{formatCurrency(order.total)}</strong>
 
                     <span
-                      className={`dashboard-payment-chip ${
-                        getPaymentStatus(order.paymentStatus)
-                      }`}
+                      className={`dashboard-payment-chip ${getPaymentStatus(
+                        order.paymentStatus
+                      )}`}
                     >
                       {getPaymentLabel(order.paymentStatus)}
                     </span>
 
-                    <span className="status-chip">
-                      {order.status}
-                    </span>
+                    <span className="status-chip">{order.status}</span>
                   </div>
                 </div>
               ))}
@@ -779,7 +756,6 @@ export default function DashboardPage() {
         </section>
 
         {/* QUICK ACTIONS */}
-
         <section className="panel quick-panel">
           <div className="panel-heading">
             <div>
@@ -788,74 +764,61 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => navigate('/admin/menu')}
-          >
+          <button type="button" onClick={() => navigate('/admin/menu')}>
             <span className="quick-action-icon">
               <ShoppingBag size={18} />
             </span>
 
-            <span>
+            <span className="quick-action-copy">
               <strong>Manage menu</strong>
               <small>Add or update food items</small>
             </span>
 
-            <ArrowUpRight size={16} />
+            <ArrowUpRight size={16} className="quick-arrow" />
           </button>
 
-          <button
-            type="button"
-            onClick={() => navigate('/admin/tables')}
-          >
+          <button type="button" onClick={() => navigate('/admin/tables')}>
             <span className="quick-action-icon">
               <CalendarDays size={18} />
             </span>
 
-            <span>
+            <span className="quick-action-copy">
               <strong>Table QR codes</strong>
               <small>Manage restaurant tables</small>
             </span>
 
-            <ArrowUpRight size={16} />
+            <ArrowUpRight size={16} className="quick-arrow" />
           </button>
 
-          <button
-            type="button"
-            onClick={() => navigate('/admin/tracking')}
-          >
+          <button type="button" onClick={() => navigate('/admin/tracking')}>
             <span className="quick-action-icon">
               <ChefHat size={18} />
             </span>
 
-            <span>
+            <span className="quick-action-copy">
               <strong>Kitchen board</strong>
               <small>Monitor active preparation</small>
             </span>
 
-            <ArrowUpRight size={16} />
+            <ArrowUpRight size={16} className="quick-arrow" />
           </button>
 
-          <button
-            type="button"
-            onClick={() => navigate('/admin/reports')}
-          >
+          <button type="button" onClick={() => navigate('/admin/reports')}>
             <span className="quick-action-icon">
               <PackageCheck size={18} />
             </span>
 
-            <span>
+            <span className="quick-action-copy">
               <strong>Reports</strong>
               <small>View restaurant performance</small>
             </span>
 
-            <ArrowUpRight size={16} />
+            <ArrowUpRight size={16} className="quick-arrow" />
           </button>
         </section>
       </div>
 
-      {/* NEW ORDER FULL-SCREEN ALERT */}
-
+      {/* NEW ORDER FULL-SCREEN ALERT POPUP */}
       {newOrderPopup && (
         <div className="new-order-overlay">
           <section
@@ -866,7 +829,8 @@ export default function DashboardPage() {
           >
             <div className="new-order-top">
               <div className="new-order-alert-icon">
-                <ShoppingBag size={28} />
+                <span className="popup-beacon" aria-hidden="true" />
+                <ShoppingBag size={24} />
               </div>
 
               <button
@@ -875,7 +839,7 @@ export default function DashboardPage() {
                 onClick={() => setNewOrderPopup(null)}
                 aria-label="Close new order alert"
               >
-                <X size={21} />
+                <X size={20} />
               </button>
             </div>
 
@@ -885,9 +849,7 @@ export default function DashboardPage() {
                 INCOMING ORDER
               </span>
 
-              <h2 id="new-order-title">
-                New order received!
-              </h2>
+              <h2 id="new-order-title">New order received!</h2>
 
               <p>
                 A customer has placed a new order. Please review and start
@@ -896,7 +858,6 @@ export default function DashboardPage() {
             </div>
 
             {/* ORDER NUMBER AND AMOUNT */}
-
             <div className="new-order-number-card">
               <div>
                 <small>ORDER NUMBER</small>
@@ -905,14 +866,11 @@ export default function DashboardPage() {
 
               <div className="new-order-amount">
                 <small>ORDER TOTAL</small>
-                <strong>
-                  {formatCurrency(newOrderPopup.total)}
-                </strong>
+                <strong>{formatCurrency(newOrderPopup.total)}</strong>
               </div>
             </div>
 
             {/* CUSTOMER DETAILS */}
-
             <div className="new-order-details-grid">
               <div className="new-order-detail">
                 <span>Customer</span>
@@ -926,17 +884,15 @@ export default function DashboardPage() {
 
               <div className="new-order-detail">
                 <span>Order time</span>
-                <strong>
-                  {formatOrderTime(newOrderPopup.createdAt)}
-                </strong>
+                <strong>{formatOrderTime(newOrderPopup.createdAt)}</strong>
               </div>
 
               <div className="new-order-detail">
                 <span>Payment status</span>
                 <strong
-                  className={`new-order-payment ${
-                    getPaymentStatus(newOrderPopup.paymentStatus)
-                  }`}
+                  className={`new-order-payment ${getPaymentStatus(
+                    newOrderPopup.paymentStatus
+                  )}`}
                 >
                   {getPaymentLabel(newOrderPopup.paymentStatus)}
                 </strong>
@@ -944,13 +900,10 @@ export default function DashboardPage() {
             </div>
 
             {/* ORDER ITEMS */}
-
             <div className="new-order-items-section">
               <div className="new-order-items-heading">
                 <h3>Order items</h3>
-                <span>
-                  {newOrderPopup.items?.length || 0} items
-                </span>
+                <span>{newOrderPopup.items?.length || 0} items</span>
               </div>
 
               <div className="new-order-items-list">
@@ -985,38 +938,40 @@ export default function DashboardPage() {
 
               <div className="new-order-total">
                 <span>Total payable</span>
-                <strong>
-                  {formatCurrency(newOrderPopup.total)}
-                </strong>
+                <strong>{formatCurrency(newOrderPopup.total)}</strong>
               </div>
             </div>
 
             {/* PAYMENT MESSAGE */}
-
             {getPaymentStatus(newOrderPopup.paymentStatus) === 'pending' && (
               <div className="new-order-payment-warning">
                 <AlertCircle size={17} />
-                Payment is not yet confirmed. Check the payment reference
-                before marking it as received.
+                <span>
+                  Payment is not yet confirmed. Check the payment reference
+                  before marking it as received.
+                </span>
               </div>
             )}
 
-            {getPaymentStatus(newOrderPopup.paymentStatus) === 'received' && (
+            {getPaymentStatus(newOrderPopup.paymentStatus) ===
+              'received' && (
               <div className="new-order-payment-success">
                 <CheckCircle2 size={17} />
-                Payment is marked as received.
+                <span>Payment is marked as received.</span>
               </div>
             )}
 
             {getPaymentStatus(newOrderPopup.paymentStatus) === 'failed' && (
               <div className="new-order-payment-warning">
                 <AlertCircle size={17} />
-                Payment has failed or been refunded. Please review this order.
+                <span>
+                  Payment has failed or been refunded. Please review this
+                  order.
+                </span>
               </div>
             )}
 
             {/* ACTIONS */}
-
             <div className="new-order-actions">
               <button
                 type="button"
@@ -1031,7 +986,7 @@ export default function DashboardPage() {
                 className="new-order-view-btn"
                 onClick={openOrderDetails}
               >
-                Open order management
+                <span>Open order management</span>
                 <ArrowUpRight size={17} />
               </button>
             </div>

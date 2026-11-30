@@ -16,6 +16,24 @@ export const PAYMENT_STATUSES = [
 
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
 
+export const COOKING_PREFERENCES = [
+  'regular',
+  'less-spicy',
+  'extra-spicy',
+  'less-oil',
+  'extra-crispy',
+] as const;
+
+export type CookingPreference =
+  (typeof COOKING_PREFERENCES)[number];
+
+export const COUPON_TYPES = [
+  'percentage',
+  'flat',
+] as const;
+
+export type CouponType = (typeof COUPON_TYPES)[number];
+
 // =====================================================
 // ORDER ITEM SCHEMA
 // =====================================================
@@ -36,6 +54,7 @@ const orderItemSchema = new Schema(
     size: {
       type: String,
       default: 'full',
+      trim: true,
     },
 
     quantity: {
@@ -64,6 +83,7 @@ const orderItemSchema = new Schema(
     prepMinutes: {
       type: Number,
       default: 10,
+      min: 0,
     },
   },
   { _id: false }
@@ -78,6 +98,7 @@ const orderStatusHistorySchema = new Schema(
     status: {
       type: String,
       required: true,
+      trim: true,
     },
 
     at: {
@@ -88,6 +109,41 @@ const orderStatusHistorySchema = new Schema(
     note: {
       type: String,
       default: '',
+      trim: true,
+    },
+  },
+  { _id: false }
+);
+
+// =====================================================
+// COUPON SNAPSHOT SCHEMA
+// Saves coupon details at the time of ordering.
+// =====================================================
+
+const orderCouponSchema = new Schema(
+  {
+    code: {
+      type: String,
+      trim: true,
+      uppercase: true,
+      default: '',
+    },
+
+    discountType: {
+      type: String,
+      enum: COUPON_TYPES,
+    },
+
+    discountValue: {
+      type: Number,
+      min: 0,
+      default: 0,
+    },
+
+    discountAmount: {
+      type: Number,
+      min: 0,
+      default: 0,
     },
   },
   { _id: false }
@@ -129,6 +185,10 @@ const orderSchema = new Schema(
       index: true,
     },
 
+    // -----------------------------------------------
+    // ORDER ITEMS
+    // -----------------------------------------------
+
     items: {
       type: [orderItemSchema],
       required: true,
@@ -138,17 +198,77 @@ const orderSchema = new Schema(
       },
     },
 
+    // -----------------------------------------------
+    // COOKING PREFERENCES
+    // -----------------------------------------------
+
+    cookingPreferences: {
+      type: [
+        {
+          type: String,
+          enum: COOKING_PREFERENCES,
+        },
+      ],
+      default: [],
+      validate: {
+        validator: (preferences: string[]) =>
+          preferences.length <= COOKING_PREFERENCES.length &&
+          new Set(preferences).size === preferences.length,
+        message: 'Invalid or duplicate cooking preferences.',
+      },
+    },
+
+    cookingInstructions: {
+      type: String,
+      trim: true,
+      default: '',
+      maxlength: [
+        500,
+        'Cooking instructions cannot exceed 500 characters.',
+      ],
+    },
+
+    // -----------------------------------------------
+    // PRICE BREAKDOWN
+    // -----------------------------------------------
+
+    // Item total before item-level discounts.
     subtotal: {
       type: Number,
       required: true,
       min: 0,
     },
 
+    // Savings from menu item discounts.
+    itemDiscount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
+    // Coupon information saved with this order.
+    coupon: {
+      type: orderCouponSchema,
+      default: null,
+    },
+
+    // Actual amount deducted by coupon.
+    couponDiscount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
+    // Final amount payable after all discounts.
     total: {
       type: Number,
       required: true,
       min: 0,
     },
+
+    // -----------------------------------------------
+    // PAYMENT
+    // -----------------------------------------------
 
     utr: {
       type: String,
@@ -164,6 +284,10 @@ const orderSchema = new Schema(
       trim: true,
     },
 
+    // -----------------------------------------------
+    // ORDER STATUS
+    // -----------------------------------------------
+
     status: {
       type: String,
       default: 'Payment verification',
@@ -175,6 +299,10 @@ const orderSchema = new Schema(
       type: [orderStatusHistorySchema],
       default: [],
     },
+
+    // -----------------------------------------------
+    // PREPARATION AND DELIVERY ESTIMATES
+    // -----------------------------------------------
 
     estimatedMinutes: {
       type: Number,

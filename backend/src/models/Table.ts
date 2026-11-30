@@ -25,6 +25,4 @@ const tableSchema = new Schema(
   }
 );
 
-tableSchema.index({ tableNumber: 1 }, { unique: true });
-
 export default model('Table', tableSchema);

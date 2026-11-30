@@ -1,6 +1,10 @@
 
 import { Schema, model } from 'mongoose';
 
+// =====================================================
+// DEFAULT RECEIPT SETTINGS
+// =====================================================
+
 const defaultReceiptSettings = {
   paperWidth: '80mm',
   template: 'classic',
@@ -47,8 +51,101 @@ const defaultReceiptSettings = {
   dashedDivider: true,
 };
 
+// =====================================================
+// DEFAULT WEEKLY SHOP TIMINGS
+// day: 0 = Sunday, 1 = Monday ... 6 = Saturday
+// =====================================================
+
+const defaultShopTimings = [
+  {
+    day: 0,
+    isOpen: true,
+    openTime: '09:00',
+    closeTime: '22:00',
+  },
+  {
+    day: 1,
+    isOpen: true,
+    openTime: '09:00',
+    closeTime: '22:00',
+  },
+  {
+    day: 2,
+    isOpen: true,
+    openTime: '09:00',
+    closeTime: '22:00',
+  },
+  {
+    day: 3,
+    isOpen: true,
+    openTime: '09:00',
+    closeTime: '22:00',
+  },
+  {
+    day: 4,
+    isOpen: true,
+    openTime: '09:00',
+    closeTime: '22:00',
+  },
+  {
+    day: 5,
+    isOpen: true,
+    openTime: '09:00',
+    closeTime: '22:00',
+  },
+  {
+    day: 6,
+    isOpen: true,
+    openTime: '09:00',
+    closeTime: '22:00',
+  },
+];
+
+// =====================================================
+// SHOP TIMING SCHEMA
+// =====================================================
+
+const shopTimingSchema = new Schema(
+  {
+    day: {
+      type: Number,
+      required: true,
+      min: 0,
+      max: 6,
+    },
+
+    isOpen: {
+      type: Boolean,
+      default: true,
+    },
+
+    openTime: {
+      type: String,
+      default: '09:00',
+      match: /^([01]\d|2[0-3]):[0-5]\d$/,
+    },
+
+    closeTime: {
+      type: String,
+      default: '22:00',
+      match: /^([01]\d|2[0-3]):[0-5]\d$/,
+    },
+  },
+  {
+    _id: false,
+  }
+);
+
+// =====================================================
+// MAIN SETTINGS SCHEMA
+// =====================================================
+
 const settingsSchema = new Schema(
   {
+    // -----------------------------------------------
+    // RESTAURANT INFORMATION
+    // -----------------------------------------------
+
     restaurantName: {
       type: String,
       default: 'QR Dine',
@@ -78,17 +175,62 @@ const settingsSchema = new Schema(
       trim: true,
     },
 
+    // -----------------------------------------------
+    // PAYMENT INFORMATION
+    // -----------------------------------------------
+
     upiId: {
       type: String,
       default: 'restaurant@upi',
       trim: true,
     },
 
+    // -----------------------------------------------
+    // CUSTOMER SESSION
+    // -----------------------------------------------
+
     sessionHours: {
       type: Number,
       enum: [1, 3, 5, 8],
       default: 5,
     },
+
+    // -----------------------------------------------
+    // SHOP AVAILABILITY
+    // -----------------------------------------------
+
+    shopStatus: {
+      type: String,
+      enum: ['auto', 'open', 'closed'],
+      default: 'auto',
+    },
+
+    // -----------------------------------------------
+    // WEEKLY SHOP TIMINGS
+    // -----------------------------------------------
+
+    shopTimings: {
+      type: [shopTimingSchema],
+      default: () =>
+        defaultShopTimings.map((timing) => ({ ...timing })),
+      validate: {
+        validator: (timings: typeof defaultShopTimings) => {
+          if (!Array.isArray(timings) || timings.length !== 7) {
+            return false;
+          }
+
+          const days = timings.map((timing) => timing.day);
+
+          return new Set(days).size === 7 &&
+            days.every((day) => Number.isInteger(day) && day >= 0 && day <= 6);
+        },
+        message: 'Shop timings must contain all seven unique days.',
+      },
+    },
+
+    // -----------------------------------------------
+    // WIFI INFORMATION
+    // -----------------------------------------------
 
     wifiSSID: {
       type: String,
@@ -101,12 +243,15 @@ const settingsSchema = new Schema(
       select: false,
     },
 
+    // -----------------------------------------------
+    // RECEIPT INFORMATION
+    // -----------------------------------------------
+
     receiptFooter: {
       type: String,
       default: 'Thank you for visiting!',
     },
 
-    // Thermal receipt customization
     receiptSettings: {
       type: Schema.Types.Mixed,
       default: () => ({ ...defaultReceiptSettings }),
@@ -116,6 +261,10 @@ const settingsSchema = new Schema(
     timestamps: true,
   }
 );
+
+// =====================================================
+// MODEL
+// =====================================================
 
 const Settings = model('Settings', settingsSchema);
 

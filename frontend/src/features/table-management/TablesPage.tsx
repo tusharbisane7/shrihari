@@ -20,6 +20,19 @@ import {
 
 import './TablesPage.scss';
 
+// ===================================================
+// CUSTOMER FRONTEND URL
+// ===================================================
+
+const CUSTOMER_URL = (
+  import.meta.env.VITE_CUSTOMER_URL ||
+  window.location.origin
+).replace(/\/+$/, '');
+
+// ===================================================
+// TYPES
+// ===================================================
+
 interface RestaurantTable {
   _id: string;
   tableNumber: string;
@@ -37,7 +50,6 @@ interface TableResponse {
   success: boolean;
   message: string;
   table: RestaurantTable;
-  qrData?: string;
 }
 
 interface QRResponse {
@@ -45,6 +57,30 @@ interface QRResponse {
   qrData: string;
   qrUrl: string;
 }
+
+// ===================================================
+// HELPERS
+// ===================================================
+
+function getCustomerUrl(tableNumber: string): string {
+  return `${CUSTOMER_URL}/login?table=${encodeURIComponent(
+    tableNumber
+  )}`;
+}
+
+function sortTables(items: RestaurantTable[]): RestaurantTable[] {
+  return [...items].sort((a, b) =>
+    a.tableNumber.localeCompare(
+      b.tableNumber,
+      undefined,
+      { numeric: true }
+    )
+  );
+}
+
+// ===================================================
+// COMPONENT
+// ===================================================
 
 export default function TablesPage() {
   const [tables, setTables] = useState<RestaurantTable[]>([]);
@@ -68,16 +104,21 @@ export default function TablesPage() {
 
   const loadTables = useCallback(async () => {
     try {
+      setLoading(true);
       setError('');
 
       const response = await api<TablesResponse>('/tables');
 
       setTables(
-        Array.isArray(response.tables) ? response.tables : []
+        Array.isArray(response.tables)
+          ? sortTables(response.tables)
+          : []
       );
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : 'Unable to load tables'
+        err instanceof Error
+          ? err.message
+          : 'Unable to load tables'
       );
     } finally {
       setLoading(false);
@@ -110,23 +151,21 @@ export default function TablesPage() {
         body: JSON.stringify({ tableNumber }),
       });
 
-      setTables((previous) => {
-        const updated = [...previous, response.table];
+      if (!response.table) {
+        throw new Error('Table was not returned by the server.');
+      }
 
-        return updated.sort((a, b) =>
-          a.tableNumber.localeCompare(
-            b.tableNumber,
-            undefined,
-            { numeric: true }
-          )
-        );
-      });
+      setTables((previous) =>
+        sortTables([...previous, response.table])
+      );
 
       setNewTableNumber('');
       setSuccess('New table created successfully.');
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : 'Failed to create table'
+        err instanceof Error
+          ? err.message
+          : 'Failed to create table'
       );
     } finally {
       setSaving(false);
@@ -134,7 +173,7 @@ export default function TablesPage() {
   };
 
   // ===================================================
-  // START EDITING
+  // EDIT TABLE
   // ===================================================
 
   const startEditing = (table: RestaurantTable) => {
@@ -170,32 +209,30 @@ export default function TablesPage() {
         `/tables/${table._id}`,
         {
           method: 'PUT',
-          body: JSON.stringify({
-            tableNumber,
-          }),
+          body: JSON.stringify({ tableNumber }),
         }
       );
 
+      if (!response.table) {
+        throw new Error('Updated table was not returned by the server.');
+      }
+
       setTables((previous) =>
-        previous
-          .map((item) =>
+        sortTables(
+          previous.map((item) =>
             item._id === table._id ? response.table : item
           )
-          .sort((a, b) =>
-            a.tableNumber.localeCompare(
-              b.tableNumber,
-              undefined,
-              { numeric: true }
-            )
-          )
+        )
       );
 
       setEditingId(null);
       setEditingNumber('');
-      setSuccess('Table number updated. QR link regenerated.');
+      setSuccess('Table number updated successfully.');
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : 'Failed to update table'
+        err instanceof Error
+          ? err.message
+          : 'Failed to update table'
       );
     } finally {
       setSaving(false);
@@ -222,6 +259,10 @@ export default function TablesPage() {
         }
       );
 
+      if (!response.table) {
+        throw new Error('Updated table was not returned by the server.');
+      }
+
       setTables((previous) =>
         previous.map((item) =>
           item._id === table._id ? response.table : item
@@ -235,7 +276,9 @@ export default function TablesPage() {
       );
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : 'Failed to update status'
+        err instanceof Error
+          ? err.message
+          : 'Failed to update table status'
       );
     } finally {
       setSaving(false);
@@ -243,7 +286,7 @@ export default function TablesPage() {
   };
 
   // ===================================================
-  // SHOW QR
+  // SHOW QR CODE
   // ===================================================
 
   const showQR = async (table: RestaurantTable) => {
@@ -257,11 +300,34 @@ export default function TablesPage() {
         `/tables/${table._id}/qr`
       );
 
+      if (!response.qrData) {
+        throw new Error('QR image was not returned by the server.');
+      }
+
       setQrData(response.qrData);
+
+      if (response.qrUrl) {
+        setQrTable((previous) =>
+          previous
+            ? { ...previous, qrUrl: response.qrUrl }
+            : previous
+        );
+
+        setTables((previous) =>
+          previous.map((item) =>
+            item._id === table._id
+              ? { ...item, qrUrl: response.qrUrl }
+              : item
+          )
+        );
+      }
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : 'Unable to generate QR'
+        err instanceof Error
+          ? err.message
+          : 'Unable to generate QR code'
       );
+
       setQrTable(null);
     } finally {
       setQrLoading(false);
@@ -271,6 +337,7 @@ export default function TablesPage() {
   const closeQR = () => {
     setQrTable(null);
     setQrData('');
+    setQrLoading(false);
   };
 
   // ===================================================
@@ -278,9 +345,15 @@ export default function TablesPage() {
   // ===================================================
 
   const copyQRLink = async (url: string) => {
+    if (!url) {
+      setError('QR link is unavailable.');
+      return;
+    }
+
     try {
       await navigator.clipboard.writeText(url);
-      setSuccess('QR menu link copied.');
+      setError('');
+      setSuccess('QR menu link copied successfully.');
     } catch {
       setError('Unable to copy link. Please copy it manually.');
     }
@@ -291,16 +364,26 @@ export default function TablesPage() {
   // ===================================================
 
   const previewTable = (table: RestaurantTable) => {
-    const url =
-      table.qrUrl ||
-      `${window.location.origin}/login?table=${encodeURIComponent(
-        table.tableNumber
-      )}`;
+    if (!table.active) {
+      setError('This table is inactive.');
+      return;
+    }
 
-    window.open(url, '_blank', 'noopener,noreferrer');
+    window.open(
+      getCustomerUrl(table.tableNumber),
+      '_blank',
+      'noopener,noreferrer'
+    );
   };
 
-  const activeCount = tables.filter((table) => table.active).length;
+  // ===================================================
+  // STATISTICS
+  // ===================================================
+
+  const activeCount = tables.filter(
+    (table) => table.active
+  ).length;
+
   const inactiveCount = tables.length - activeCount;
 
   // ===================================================
@@ -323,7 +406,6 @@ export default function TablesPage() {
           <div className="tables-stat-icon total">
             <Store size={20} />
           </div>
-
           <div>
             <span>Total tables</span>
             <strong>{tables.length}</strong>
@@ -334,7 +416,6 @@ export default function TablesPage() {
           <div className="tables-stat-icon active">
             <CheckCircle2 size={20} />
           </div>
-
           <div>
             <span>Active tables</span>
             <strong>{activeCount}</strong>
@@ -345,7 +426,6 @@ export default function TablesPage() {
           <div className="tables-stat-icon inactive">
             <Power size={20} />
           </div>
-
           <div>
             <span>Inactive tables</span>
             <strong>{inactiveCount}</strong>
@@ -360,7 +440,6 @@ export default function TablesPage() {
         <div className="tables-alert error">
           <AlertCircle size={17} />
           <span>{error}</span>
-
           <button
             type="button"
             onClick={() => setError('')}
@@ -375,7 +454,6 @@ export default function TablesPage() {
         <div className="tables-alert success">
           <CheckCircle2 size={17} />
           <span>{success}</span>
-
           <button
             type="button"
             onClick={() => setSuccess('')}
@@ -394,18 +472,20 @@ export default function TablesPage() {
           <div className="tables-create-icon">
             <Plus size={21} />
           </div>
-
           <div>
             <h3>Add a new table</h3>
-            <p>Create a unique table number and generate its QR link.</p>
+            <p>
+              Create a unique table number and generate its QR link.
+            </p>
           </div>
         </div>
 
         <div className="tables-create-form">
 
           <div className="tables-input-group">
-            <label htmlFor="new-table-number">Table number</label>
-
+            <label htmlFor="new-table-number">
+              Table number
+            </label>
             <input
               id="new-table-number"
               type="text"
@@ -434,7 +514,6 @@ export default function TablesPage() {
             ) : (
               <Plus size={18} />
             )}
-
             Add table
           </button>
 
@@ -448,7 +527,9 @@ export default function TablesPage() {
         <div className="tables-list-heading">
           <div>
             <h3>Your restaurant tables</h3>
-            <p>Manage table numbers, QR codes and availability.</p>
+            <p>
+              Manage table numbers, QR codes and availability.
+            </p>
           </div>
 
           <button
@@ -476,9 +557,7 @@ export default function TablesPage() {
             <div>
               <QrCode size={31} />
             </div>
-
             <h3>No tables created yet</h3>
-
             <p>
               Add your first table above to generate its customer QR menu.
             </p>
@@ -488,6 +567,7 @@ export default function TablesPage() {
 
             {tables.map((table) => {
               const isEditing = editingId === table._id;
+              const customerUrl = getCustomerUrl(table.tableNumber);
 
               return (
                 <article
@@ -498,7 +578,6 @@ export default function TablesPage() {
                 >
 
                   <div className="table-card-top">
-
                     <div className="table-card-symbol">
                       <QrCode size={20} />
                     </div>
@@ -511,13 +590,11 @@ export default function TablesPage() {
                       <span />
                       {table.active ? 'Active' : 'Inactive'}
                     </span>
-
                   </div>
-
-                  {/* EDIT TABLE NUMBER */}
 
                   {isEditing ? (
                     <div className="table-edit-area">
+
                       <label htmlFor={`edit-${table._id}`}>
                         Edit table number
                       </label>
@@ -535,7 +612,6 @@ export default function TablesPage() {
                           if (event.key === 'Enter') {
                             void updateTable(table);
                           }
-
                           if (event.key === 'Escape') {
                             cancelEditing();
                           }
@@ -561,6 +637,7 @@ export default function TablesPage() {
                           Save
                         </button>
                       </div>
+
                     </div>
                   ) : (
                     <>
@@ -571,13 +648,12 @@ export default function TablesPage() {
 
                       <div className="table-card-link">
                         <span>Customer QR link</span>
-                        <p title={table.qrUrl}>
-                          {table.qrUrl || 'QR link unavailable'}
+                        <p title={customerUrl}>
+                          {customerUrl}
                         </p>
                       </div>
 
                       <div className="table-card-actions">
-
                         <button
                           type="button"
                           className="table-action-edit"
@@ -592,18 +668,17 @@ export default function TablesPage() {
                           type="button"
                           className="table-action-qr"
                           onClick={() => void showQR(table)}
+                          disabled={qrLoading}
                         >
                           <QrCode size={15} />
                           View QR
                         </button>
-
                       </div>
 
                       <div className="table-card-bottom">
-
                         <button
                           type="button"
-                          onClick={() => toggleTableStatus(table)}
+                          onClick={() => void toggleTableStatus(table)}
                           disabled={saving}
                         >
                           <Power size={14} />
@@ -618,7 +693,6 @@ export default function TablesPage() {
                           Preview
                           <ExternalLink size={13} />
                         </button>
-
                       </div>
                     </>
                   )}
@@ -659,7 +733,6 @@ export default function TablesPage() {
               <div>
                 <QrCode size={22} />
               </div>
-
               <span>TABLE QR CODE</span>
             </div>
 
@@ -683,7 +756,7 @@ export default function TablesPage() {
             </div>
 
             <div className="table-qr-url">
-              {qrTable.qrUrl}
+              {qrTable.qrUrl || getCustomerUrl(qrTable.tableNumber)}
             </div>
 
             <div className="table-qr-actions">
@@ -691,8 +764,11 @@ export default function TablesPage() {
               <button
                 type="button"
                 className="table-qr-copy"
-                onClick={() => void copyQRLink(qrTable.qrUrl)}
-                disabled={!qrTable.qrUrl}
+                onClick={() =>
+                  void copyQRLink(
+                    qrTable.qrUrl || getCustomerUrl(qrTable.tableNumber)
+                  )
+                }
               >
                 <Copy size={16} />
                 Copy link
@@ -704,10 +780,11 @@ export default function TablesPage() {
                 disabled={!qrData || qrLoading}
                 onClick={() => {
                   const link = document.createElement('a');
-
                   link.href = qrData;
                   link.download = `${qrTable.tableNumber}-QR.png`;
+                  document.body.appendChild(link);
                   link.click();
+                  link.remove();
                 }}
               >
                 Download QR

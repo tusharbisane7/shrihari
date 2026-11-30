@@ -468,3 +468,228 @@
     transform: scale(1);
   }
 }
+
+/* =========================================================
+   SHOP AVAILABILITY BANNER
+========================================================= */
+
+.customer-shop-banner {
+  margin: 10px 14px 4px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
+  transition: background 0.2s ease, border-color 0.2s ease;
+
+  .shop-banner-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+  }
+
+  .shop-banner-content {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+
+    strong {
+      font-size: 12.5px;
+      font-weight: 900;
+      line-height: 1.25;
+    }
+
+    span {
+      font-size: 11px;
+      font-weight: 600;
+      line-height: 1.35;
+    }
+  }
+
+  .shop-banner-indicator {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .banner-spin {
+    animation: bannerSpin360 0.85s linear infinite;
+  }
+
+  &.is-checking {
+    background: var(--blinkit-amber-soft);
+    border-color: #fde68a;
+    color: #78350f;
+
+    .shop-banner-icon {
+      background: #ffffff;
+      color: #b45309;
+    }
+  }
+
+  &.is-open {
+    background: #eefbf0;
+    border-color: #bce8c3;
+    color: var(--blinkit-green);
+
+    .shop-banner-icon {
+      background: #ffffff;
+      color: var(--blinkit-green);
+    }
+
+    .shop-banner-content span {
+      color: #166534;
+    }
+
+    .shop-banner-indicator {
+      background: var(--blinkit-green);
+      animation: tableDotPulse 1.6s infinite;
+    }
+  }
+
+  &.is-closed {
+    background: #fef2f2;
+    border-color: #fecaca;
+    color: #dc2626;
+
+    .shop-banner-icon {
+      background: #ffffff;
+      color: #dc2626;
+    }
+
+    .shop-banner-content span {
+      color: #991b1b;
+    }
+
+    .shop-banner-indicator {
+      background: #dc2626;
+    }
+  }
+}
+
+@keyframes bannerSpin360 {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* =========================================================
+   SHOP CLOSED FULL-SCREEN GATE
+========================================================= */
+
+.shop-closed-screen {
+  min-height: 100dvh;
+  padding: 32px 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 12px;
+  background: radial-gradient(
+      circle at top,
+      rgba(247, 203, 69, 0.25),
+      transparent 45%
+    ),
+    #f6f7f9;
+
+  .closed-screen-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #dc2626;
+    font-size: 11px;
+    font-weight: 900;
+    letter-spacing: 1px;
+
+    .closed-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #dc2626;
+    }
+  }
+
+  .closed-screen-icon {
+    width: 72px;
+    height: 72px;
+    border-radius: 22px;
+    background: #14171a;
+    color: var(--blinkit-amber);
+    display: grid;
+    place-items: center;
+    margin: 4px 0;
+    box-shadow: 0 12px 28px rgba(15, 23, 42, 0.16);
+  }
+
+  h1 {
+    margin: 0;
+    font-size: 24px;
+    font-weight: 900;
+    color: #14171a;
+  }
+
+  h2 {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 800;
+    color: #dc2626;
+  }
+
+  p {
+    margin: 0;
+    max-width: 300px;
+    font-size: 13px;
+    line-height: 1.5;
+    color: #64748b;
+  }
+
+  .closed-next-opening {
+    margin-top: 4px;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 9px 14px;
+    border-radius: 12px;
+    background: var(--blinkit-amber-soft);
+    border: 1px solid #fde68a;
+    color: #78350f;
+    font-size: 12.5px;
+    font-weight: 800;
+  }
+
+  .closed-retry-btn {
+    margin-top: 8px;
+    min-height: 44px;
+    padding: 0 20px;
+    border: 0;
+    border-radius: 13px;
+    background: var(--blinkit-green);
+    color: #ffffff;
+    font-size: 13.5px;
+    font-weight: 900;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    cursor: pointer;
+    box-shadow: 0 8px 20px rgba(12, 131, 31, 0.25);
+
+    &:active {
+      transform: scale(0.97);
+    }
+  }
+}

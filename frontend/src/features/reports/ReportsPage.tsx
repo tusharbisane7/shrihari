@@ -1,4 +1,3 @@
-
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   FileText,
@@ -13,6 +12,8 @@ import {
   CalendarClock,
   TrendingUp,
   FileDown,
+  Clock3,
+  AlertCircle,
 } from 'lucide-react';
 
 import jsPDF from 'jspdf';
@@ -32,6 +33,8 @@ interface OrderItem {
   discount?: number;
 }
 
+type NormalizedPaymentStatus = 'paid' | 'pending' | 'failed';
+
 interface Order {
   _id: string;
   invoiceNo?: string;
@@ -42,13 +45,7 @@ interface Order {
   subtotal: number;
   total: number;
   utr?: string;
-  paymentStatus:
-    | 'pending'
-    | 'verification'
-    | 'received'
-    | 'paid'
-    | 'failed'
-    | 'refunded';
+  paymentStatus: string;
   status: string;
   createdAt: string;
   updatedAt?: string;
@@ -82,6 +79,7 @@ interface ReportRow {
   amount: number;
   utr: string;
   paymentStatus: string;
+  paymentBucket: NormalizedPaymentStatus;
   status: string;
   date: string;
 }
@@ -134,14 +132,48 @@ const escapeCSV = (value: unknown): string => {
   return `"${text.replace(/"/g, '""')}"`;
 };
 
-const isCancelled = (status: string): boolean => {
-  return status.trim().toLowerCase() === 'cancelled';
+const normalize = (value?: string): string => {
+  return String(value || '').trim().toLowerCase();
 };
 
-const isPaidOrder = (order: Order): boolean => {
+// Matches AdminOrdersPage payment status mapping
+const getPaymentBucket = (status?: string): NormalizedPaymentStatus => {
+  const value = normalize(status);
+
+  if (
+    ['paid', 'received', 'verified', 'success', 'successful'].includes(value)
+  ) {
+    return 'paid';
+  }
+
+  if (['failed', 'refunded'].includes(value)) {
+    return 'failed';
+  }
+
+  return 'pending';
+};
+
+const formatPaymentLabel = (status?: string): string => {
+  const value = normalize(status);
+  const bucket = getPaymentBucket(value);
+
+  if (bucket === 'paid') return 'Paid';
+  if (value === 'refunded') return 'Refunded';
+  if (value === 'failed') return 'Failed';
+  if (value === 'verification') return 'Verification';
+
+  return 'Pending';
+};
+
+const isCancelledOrder = (status?: string): boolean => {
+  const value = normalize(status);
+  return value === 'cancelled' || value === 'rejected';
+};
+
+const isConfirmedPaidOrder = (order: Order): boolean => {
   return (
-    order.paymentStatus?.toLowerCase() === 'paid' &&
-    !isCancelled(order.status || '')
+    getPaymentBucket(order.paymentStatus) === 'paid' &&
+    !isCancelledOrder(order.status)
   );
 };
 
@@ -168,7 +200,7 @@ export default function ReportsPage() {
   const [orders, setOrders] = useState<Order[]>([]);
 
   const [shop, setShop] = useState<ShopDetails>({
-    restaurantName: 'QR Dine',
+    restaurantName: 'SHRI HARI',
     address: '',
     phone: '',
   });
@@ -229,7 +261,7 @@ export default function ReportsPage() {
 
         setShop({
           restaurantName:
-            settings.restaurantName?.trim() || 'QR Dine',
+            settings.restaurantName?.trim() || 'SHRI HARI',
           address: [
             settings.address?.trim(),
             settings.pincode?.trim(),
@@ -256,11 +288,25 @@ export default function ReportsPage() {
   }, []);
 
   // =====================================================
-  // CALCULATE REPORT STATISTICS
+  // CALCULATE PAYMENT & ORDER STATISTICS (MATCHING ORDERS PAGE)
   // =====================================================
 
   const paidOrders = useMemo(() => {
-    return orders.filter(isPaidOrder);
+    return orders.filter(isConfirmedPaidOrder);
+  }, [orders]);
+
+  const pendingPaymentOrders = useMemo(() => {
+    return orders.filter(
+      (order) =>
+        !isCancelledOrder(order.status) &&
+        getPaymentBucket(order.paymentStatus) === 'pending'
+    );
+  }, [orders]);
+
+  const failedPaymentOrders = useMemo(() => {
+    return orders.filter(
+      (order) => getPaymentBucket(order.paymentStatus) === 'failed'
+    );
   }, [orders]);
 
   const totalRevenue = useMemo(() => {
@@ -270,21 +316,16 @@ export default function ReportsPage() {
     );
   }, [paidOrders]);
 
+  const pendingAmount = useMemo(() => {
+    return pendingPaymentOrders.reduce(
+      (sum, order) => sum + getAmount(order.total),
+      0
+    );
+  }, [pendingPaymentOrders]);
+
   const averageOrder = paidOrders.length
     ? totalRevenue / paidOrders.length
     : 0;
-
-  const pendingPayments = useMemo(() => {
-    return orders.filter((order) => {
-      const payment = order.paymentStatus?.toLowerCase();
-
-      return (
-        payment === 'pending' ||
-        payment === 'verification' ||
-        payment === 'received'
-      );
-    }).length;
-  }, [orders]);
 
   // =====================================================
   // REFRESH REPORTS
@@ -296,12 +337,12 @@ export default function ReportsPage() {
       setError('');
 
       await fetchOrders();
-    } catch (error) {
-      console.error('Unable to refresh reports:', error);
+    } catch (err) {
+      console.error('Unable to refresh reports:', err);
 
       setError(
-        error instanceof Error
-          ? error.message
+        err instanceof Error
+          ? err.message
           : 'Unable to refresh orders.'
       );
     } finally {
@@ -314,21 +355,26 @@ export default function ReportsPage() {
   // =====================================================
 
   const getReportRows = (): ReportRow[] => {
-    return orders.map((order, index) => ({
-      serial: index + 1,
-      orderId: order.orderNumber || order._id || `ORDER-${index + 1}`,
-      invoiceNo: order.invoiceNo || '-',
-      customer: order.customerName || 'Guest',
-      table: order.tableNumber || '-',
-      items: getOrderItems(order.items),
-      quantity: getTotalQuantity(order.items),
-      subtotal: getAmount(order.subtotal),
-      amount: getAmount(order.total),
-      utr: order.utr || '-',
-      paymentStatus: order.paymentStatus || 'pending',
-      status: order.status || 'Unknown',
-      date: formatDateTime(order.createdAt),
-    }));
+    return orders.map((order, index) => {
+      const bucket = getPaymentBucket(order.paymentStatus);
+
+      return {
+        serial: index + 1,
+        orderId: order.orderNumber || order._id || `ORDER-${index + 1}`,
+        invoiceNo: order.invoiceNo || '-',
+        customer: order.customerName || 'Guest',
+        table: order.tableNumber || '-',
+        items: getOrderItems(order.items),
+        quantity: getTotalQuantity(order.items),
+        subtotal: getAmount(order.subtotal),
+        amount: getAmount(order.total),
+        utr: order.utr || 'Not provided',
+        paymentStatus: formatPaymentLabel(order.paymentStatus),
+        paymentBucket: bucket,
+        status: order.status || 'Unknown',
+        date: formatDateTime(order.createdAt),
+      };
+    });
   };
 
   // =====================================================
@@ -349,34 +395,29 @@ export default function ReportsPage() {
 
       const pageWidth = doc.internal.pageSize.getWidth();
 
-      doc.setFillColor(22, 91, 60);
+      doc.setFillColor(20, 25, 23);
       doc.rect(0, 0, pageWidth, 43, 'F');
 
-      doc.setTextColor(255, 255, 255);
+      doc.setFillColor(247, 203, 69);
+      doc.rect(0, 41, pageWidth, 2.5, 'F');
+
+      doc.setTextColor(247, 203, 69);
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(19);
       doc.text(shop.restaurantName, 14, 15);
 
+      doc.setTextColor(255, 255, 255);
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(9);
 
-      doc.text(
-        shop.address || 'Address not configured',
-        14,
-        23
-      );
-
-      doc.text(
-        `Phone: ${shop.phone || 'Not configured'}`,
-        14,
-        29
-      );
+      doc.text(shop.address || 'Address not configured', 14, 23);
+      doc.text(`Phone: ${shop.phone || 'Not configured'}`, 14, 29);
 
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(12);
-      doc.text('SALES & ORDERS REPORT', 14, 38);
+      doc.text('SALES, PAYMENTS & ORDERS REPORT', 14, 38);
 
-      doc.setTextColor(45, 55, 48);
+      doc.setTextColor(20, 23, 26);
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(10);
       doc.text('REPORT SUMMARY', 14, 54);
@@ -384,36 +425,33 @@ export default function ReportsPage() {
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(9);
 
-      doc.text(
-        `Generated: ${formatDateTime(generatedAt)}`,
-        14,
-        62
-      );
-
+      doc.text(`Generated: ${formatDateTime(generatedAt)}`, 14, 62);
       doc.text(`Total orders: ${orders.length}`, 14, 69);
-
       doc.text(
-        `Paid orders: ${paidOrders.length}`,
+        `Paid orders: ${paidOrders.length} (INR ${totalRevenue.toFixed(2)})`,
         14,
         76
       );
-
       doc.text(
-        `Pending payments: ${pendingPayments}`,
+        `Pending payments: ${pendingPaymentOrders.length} (INR ${pendingAmount.toFixed(2)})`,
         14,
         83
       );
 
       doc.text(
         `Confirmed revenue: INR ${totalRevenue.toFixed(2)}`,
-        120,
+        130,
         62
       );
-
       doc.text(
         `Average paid order: INR ${averageOrder.toFixed(2)}`,
-        120,
+        130,
         69
+      );
+      doc.text(
+        `Failed / Refunded: ${failedPaymentOrders.length}`,
+        130,
+        76
       );
 
       autoTable(doc, {
@@ -447,18 +485,18 @@ export default function ReportsPage() {
           font: 'helvetica',
           fontSize: 7,
           cellPadding: 2.5,
-          textColor: [45, 55, 48],
+          textColor: [20, 23, 26],
           lineColor: [226, 234, 228],
           lineWidth: 0.2,
           overflow: 'linebreak',
         },
         headStyles: {
-          fillColor: [22, 91, 60],
+          fillColor: [12, 131, 31],
           textColor: [255, 255, 255],
           fontStyle: 'bold',
         },
         alternateRowStyles: {
-          fillColor: [246, 250, 247],
+          fillColor: [248, 250, 252],
         },
         columnStyles: {
           4: { cellWidth: 42 },
@@ -478,7 +516,7 @@ export default function ReportsPage() {
         const pageHeight = doc.internal.pageSize.getHeight();
 
         doc.setFontSize(8);
-        doc.setTextColor(120, 130, 122);
+        doc.setTextColor(100, 116, 139);
 
         doc.text(
           `Generated by ${shop.restaurantName}`,
@@ -497,8 +535,8 @@ export default function ReportsPage() {
       doc.save(
         `${shop.restaurantName.replace(/[^a-z0-9]/gi, '_')}_Report_${getFileDate(generatedAt)}.pdf`
       );
-    } catch (error) {
-      console.error('PDF export failed:', error);
+    } catch (err) {
+      console.error('PDF export failed:', err);
       alert('Unable to generate PDF. Please try again.');
     } finally {
       setExporting('');
@@ -518,7 +556,7 @@ export default function ReportsPage() {
 
       const summaryData = [
         [shop.restaurantName],
-        ['RESTAURANT BUSINESS REPORT'],
+        ['RESTAURANT BUSINESS & PAYMENT REPORT'],
         [],
         ['Restaurant Details', 'Information'],
         ['Restaurant Name', shop.restaurantName],
@@ -526,42 +564,31 @@ export default function ReportsPage() {
         ['Phone Number', shop.phone || 'Not configured'],
         ['Report Generated At', formatDateTime(generatedAt)],
         [],
-        ['Sales Summary', 'Value'],
+        ['Sales & Payment Summary', 'Value'],
         ['Total Orders', orders.length],
         ['Paid Orders', paidOrders.length],
-        ['Pending Payments', pendingPayments],
-        ['Total Revenue (INR)', totalRevenue],
+        ['Pending Payments', pendingPaymentOrders.length],
+        ['Pending Amount (INR)', pendingAmount],
+        ['Failed / Refunded Payments', failedPaymentOrders.length],
+        ['Confirmed Revenue (INR)', totalRevenue],
         ['Average Paid Order (INR)', averageOrder],
         [],
         ['Report Information', 'Details'],
         ['Currency', 'INR'],
-        ['Revenue Rule', 'Paid orders excluding cancelled orders'],
-        ['Data Source', 'MongoDB - QR Dine backend'],
+        ['Revenue Rule', 'Paid/Received orders excluding cancelled/rejected orders'],
+        ['Data Source', 'MongoDB - SHRI HARI backend'],
       ];
 
       const summarySheet = XLSX.utils.aoa_to_sheet(summaryData);
 
-      summarySheet['!cols'] = [
-        { wch: 30 },
-        { wch: 42 },
-      ];
+      summarySheet['!cols'] = [{ wch: 32 }, { wch: 44 }];
 
       summarySheet['!merges'] = [
-        {
-          s: { r: 0, c: 0 },
-          e: { r: 0, c: 1 },
-        },
-        {
-          s: { r: 1, c: 0 },
-          e: { r: 1, c: 1 },
-        },
+        { s: { r: 0, c: 0 }, e: { r: 0, c: 1 } },
+        { s: { r: 1, c: 0 }, e: { r: 1, c: 1 } },
       ];
 
-      XLSX.utils.book_append_sheet(
-        workbook,
-        summarySheet,
-        'Summary'
-      );
+      XLSX.utils.book_append_sheet(workbook, summarySheet, 'Summary');
 
       const orderData = getReportRows().map((row) => ({
         'Sr. No.': row.serial,
@@ -569,11 +596,11 @@ export default function ReportsPage() {
         'Invoice Number': row.invoiceNo,
         'Customer Name': row.customer,
         'Table Number': row.table,
-        'Items': row.items,
+        Items: row.items,
         'Total Quantity': row.quantity,
         'Subtotal (INR)': row.subtotal,
         'Total Amount (INR)': row.amount,
-        'UTR Number': row.utr,
+        'UTR / Reference': row.utr,
         'Payment Status': row.paymentStatus,
         'Order Status': row.status,
         'Order Date': row.date,
@@ -597,15 +624,11 @@ export default function ReportsPage() {
         { wch: 25 },
       ];
 
-      XLSX.utils.book_append_sheet(
-        workbook,
-        ordersSheet,
-        'Orders'
-      );
+      XLSX.utils.book_append_sheet(workbook, ordersSheet, 'Orders');
 
       workbook.Props = {
         Title: `${shop.restaurantName} Business Report`,
-        Subject: 'Restaurant sales and order report',
+        Subject: 'Restaurant sales, payment and order report',
         Author: shop.restaurantName,
         CreatedDate: generatedAt,
       };
@@ -614,8 +637,8 @@ export default function ReportsPage() {
         workbook,
         `${shop.restaurantName.replace(/[^a-z0-9]/gi, '_')}_Report_${getFileDate(generatedAt)}.xlsx`
       );
-    } catch (error) {
-      console.error('Excel export failed:', error);
+    } catch (err) {
+      console.error('Excel export failed:', err);
       alert('Unable to generate Excel file. Please try again.');
     } finally {
       setExporting('');
@@ -669,7 +692,9 @@ export default function ReportsPage() {
         [`Generated: ${formatDateTime(generatedAt)}`],
         [`Total Orders: ${orders.length}`],
         [`Paid Orders: ${paidOrders.length}`],
-        [`Revenue (INR): ${totalRevenue.toFixed(2)}`],
+        [`Pending Payments: ${pendingPaymentOrders.length}`],
+        [`Failed/Refunded: ${failedPaymentOrders.length}`],
+        [`Confirmed Revenue (INR): ${totalRevenue.toFixed(2)}`],
         [],
         headings,
         ...rows,
@@ -677,10 +702,9 @@ export default function ReportsPage() {
         .map((row) => row.map(escapeCSV).join(','))
         .join('\n');
 
-      const blob = new Blob(
-        ['\uFEFF', csv],
-        { type: 'text/csv;charset=utf-8;' }
-      );
+      const blob = new Blob(['\uFEFF', csv], {
+        type: 'text/csv;charset=utf-8;',
+      });
 
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
@@ -693,8 +717,8 @@ export default function ReportsPage() {
       anchor.remove();
 
       URL.revokeObjectURL(url);
-    } catch (error) {
-      console.error('CSV export failed:', error);
+    } catch (err) {
+      console.error('CSV export failed:', err);
       alert('Unable to generate CSV file. Please try again.');
     } finally {
       setExporting('');
@@ -704,19 +728,22 @@ export default function ReportsPage() {
   return (
     <div className="page-wrap reports-page">
       <SectionTitle
+        eyebrow="ANALYTICS & EXPORTS"
         title="Reports & exports"
-        description="Track restaurant performance and download your business reports."
+        description="Track restaurant performance, payment status and download business reports."
       />
 
-      {/* RESTAURANT INFORMATION */}
-
+      {/* RESTAURANT INFORMATION BANNER */}
       <section className="report-business-card">
         <div className="report-business-icon">
-          <Store size={23} />
+          <Store size={22} />
         </div>
 
         <div className="report-business-info">
-          <span>RESTAURANT INFORMATION</span>
+          <div className="report-live-tag">
+            <span className="report-live-blinker" />
+            <span>RESTAURANT INFORMATION</span>
+          </div>
           <h3>{shop.restaurantName}</h3>
 
           <div className="report-business-meta">
@@ -740,17 +767,17 @@ export default function ReportsPage() {
           title="Refresh orders from backend"
         >
           <RefreshCw
-            size={16}
+            size={15}
             className={loading ? 'report-spin' : ''}
           />
-          {loading ? 'Loading...' : 'Refresh'}
+          <span>{loading ? 'Loading...' : 'Refresh'}</span>
         </button>
       </section>
 
       {/* ERROR */}
-
       {error && (
-        <div className="report-error">
+        <div className="report-error" role="alert">
+          <AlertCircle size={17} />
           <span>{error}</span>
           <button type="button" onClick={refreshReports}>
             Try again
@@ -759,7 +786,6 @@ export default function ReportsPage() {
       )}
 
       {/* STATISTICS */}
-
       <div className="report-stats-grid">
         <div className="report-stat-card">
           <div className="report-stat-top">
@@ -770,10 +796,10 @@ export default function ReportsPage() {
           </div>
 
           <h2>{orders.length}</h2>
-          <small>Orders fetched from MongoDB</small>
+          <small>Orders fetched from database</small>
         </div>
 
-        <div className="report-stat-card">
+        <div className="report-stat-card is-revenue">
           <div className="report-stat-top">
             <span>Confirmed revenue</span>
             <div className="report-stat-icon revenue">
@@ -782,7 +808,7 @@ export default function ReportsPage() {
           </div>
 
           <h2>{formatCurrency(totalRevenue)}</h2>
-          <small>{paidOrders.length} paid orders</small>
+          <small>{paidOrders.length} paid orders verified</small>
         </div>
 
         <div className="report-stat-card">
@@ -795,35 +821,61 @@ export default function ReportsPage() {
 
           <h2>{formatCurrency(averageOrder)}</h2>
           <small>
-            {pendingPayments} payments awaiting confirmation
+            {pendingPaymentOrders.length} payments awaiting confirmation
           </small>
         </div>
       </div>
 
-      {/* EXPORT SECTION */}
+      {/* PAYMENT BREAKDOWN STRIP (MATCHING ORDERS PAGE) */}
+      <section className="report-payment-breakdown">
+        <div className="payment-breakdown-item paid">
+          <span className="breakdown-dot" />
+          <div>
+            <small>Paid / Received</small>
+            <strong>
+              {paidOrders.length} orders · {formatCurrency(totalRevenue)}
+            </strong>
+          </div>
+        </div>
 
+        <div className="payment-breakdown-item pending">
+          <span className="breakdown-dot" />
+          <div>
+            <small>Pending / Verification</small>
+            <strong>
+              {pendingPaymentOrders.length} orders ·{' '}
+              {formatCurrency(pendingAmount)}
+            </strong>
+          </div>
+        </div>
+
+        <div className="payment-breakdown-item failed">
+          <span className="breakdown-dot" />
+          <div>
+            <small>Failed / Refunded</small>
+            <strong>{failedPaymentOrders.length} orders</strong>
+          </div>
+        </div>
+      </section>
+
+      {/* EXPORT SECTION */}
       <section className="report-export-section">
         <div className="report-section-heading">
           <div>
             <span>DOWNLOAD CENTER</span>
             <h3>Export your reports</h3>
-            <p>
-              Download live restaurant data from your backend.
-            </p>
+            <p>Download live restaurant data from your backend.</p>
           </div>
 
-          <div className="report-export-count">
-            {orders.length} records
-          </div>
+          <div className="report-export-count">{orders.length} records</div>
         </div>
 
         <div className="report-export-grid">
           {/* PDF */}
-
           <div className="report-export-card">
             <div className="report-export-card-top">
               <div className="report-file-icon pdf">
-                <FileText size={23} />
+                <FileText size={21} />
               </div>
 
               <span className="report-file-tag">PDF</span>
@@ -832,8 +884,8 @@ export default function ReportsPage() {
             <h4>PDF Report</h4>
 
             <p>
-              Printable report with restaurant details,
-              confirmed revenue, payment information and order records.
+              Printable report with restaurant details, confirmed revenue,
+              payment information and order records.
             </p>
 
             <button
@@ -843,16 +895,17 @@ export default function ReportsPage() {
               disabled={!!exporting || loading || !!error}
             >
               <Download size={16} />
-              {exporting === 'pdf' ? 'Generating...' : 'Download PDF'}
+              <span>
+                {exporting === 'pdf' ? 'Generating...' : 'Download PDF'}
+              </span>
             </button>
           </div>
 
           {/* EXCEL */}
-
           <div className="report-export-card">
             <div className="report-export-card-top">
               <div className="report-file-icon excel">
-                <FileSpreadsheet size={23} />
+                <FileSpreadsheet size={21} />
               </div>
 
               <span className="report-file-tag">XLSX</span>
@@ -861,8 +914,8 @@ export default function ReportsPage() {
             <h4>Excel Workbook</h4>
 
             <p>
-              Summary and detailed order sheets with customer,
-              table, items, payment and revenue information.
+              Summary and detailed order sheets with customer, table, items,
+              payment and revenue information.
             </p>
 
             <button
@@ -872,16 +925,17 @@ export default function ReportsPage() {
               disabled={!!exporting || loading || !!error}
             >
               <Download size={16} />
-              {exporting === 'excel' ? 'Generating...' : 'Download Excel'}
+              <span>
+                {exporting === 'excel' ? 'Generating...' : 'Download Excel'}
+              </span>
             </button>
           </div>
 
           {/* CSV */}
-
           <div className="report-export-card">
             <div className="report-export-card-top">
               <div className="report-file-icon csv">
-                <FileDown size={23} />
+                <FileDown size={21} />
               </div>
 
               <span className="report-file-tag">CSV</span>
@@ -890,8 +944,8 @@ export default function ReportsPage() {
             <h4>CSV Data</h4>
 
             <p>
-              Lightweight order data export compatible with
-              spreadsheet applications.
+              Lightweight order data export compatible with spreadsheet
+              applications.
             </p>
 
             <button
@@ -901,39 +955,46 @@ export default function ReportsPage() {
               disabled={!!exporting || loading || !!error}
             >
               <Download size={16} />
-              {exporting === 'csv' ? 'Generating...' : 'Download CSV'}
+              <span>
+                {exporting === 'csv' ? 'Generating...' : 'Download CSV'}
+              </span>
             </button>
           </div>
         </div>
       </section>
 
-      {/* REPORT INFORMATION */}
-
+      {/* PAYMENT & TIMESTAMP FOOTNOTES */}
       <div className="report-information">
         <div className="report-information-icon">
-          <CalendarClock size={20} />
+          <CalendarClock size={19} />
         </div>
 
         <div>
-          <b>Report generation timestamp</b>
+          <b>Payment accounting & report timestamp</b>
           <p>
-            Every exported file includes restaurant details,
-            order information and the local date and time
-            at which the report was generated.
+            Only orders marked as Paid/Received (and not cancelled/rejected)
+            are counted in confirmed revenue. Every exported file includes
+            restaurant details, payment breakdown, and generation timestamp.
           </p>
         </div>
       </div>
 
-      {/* LOADING */}
+      {failedPaymentOrders.length > 0 && (
+        <div className="report-warning-note">
+          <Clock3 size={15} />
+          <span>
+            {failedPaymentOrders.length} order payment(s) are marked failed or
+            refunded and excluded from revenue.
+          </span>
+        </div>
+      )}
 
       {loading && (
         <div className="report-loading">
           <RefreshCw size={16} className="report-spin" />
-          Loading orders from database...
+          <span>Loading orders from database...</span>
         </div>
       )}
-
-      {/* EMPTY STATE */}
 
       {!loading && !error && orders.length === 0 && (
         <div className="report-loading">

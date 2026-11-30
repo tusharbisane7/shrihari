@@ -1,16 +1,17 @@
 
 const API_URL = (
-  import.meta.env.VITE_API_URL ||
-  'https://shrihari-q74s.onrender.com/api'
+  import.meta.env.VITE_API_URL || 'https://shrihari-q74s.onrender.com/api'
 ).replace(/\/+$/, '');
 
 const ADMIN_TOKEN_KEY = 'qrDineAdminToken';
 
 function isAdminRequest(path: string, method: string): boolean {
-  const normalizedPath = path.split('?')[0].replace(/\/+$/, '') || '/';
+  const normalizedPath =
+    path.split('?')[0].replace(/\/+$/, '') || '/';
+
   const upperMethod = method.toUpperCase();
 
-  // All reports and table endpoints require admin authentication.
+  // Reports and Tables: Admin only
   if (
     normalizedPath.startsWith('/reports') ||
     normalizedPath.startsWith('/tables')
@@ -18,29 +19,44 @@ function isAdminRequest(path: string, method: string): boolean {
     return true;
   }
 
-  // Admin order listing and management.
+  // Orders
   if (normalizedPath === '/orders') {
     return upperMethod === 'GET';
   }
 
-  if (
-    /^\/orders\/[^/]+\/(status|payment)$/.test(normalizedPath)
-  ) {
+  if (/^\/orders\/[^/]+\/(status|payment)$/.test(normalizedPath)) {
     return upperMethod === 'PATCH';
   }
 
-  // Menu GET requests remain public.
+  // Menu management
   if (normalizedPath === '/menu') {
-    return ['POST'].includes(upperMethod);
+    return upperMethod === 'POST';
   }
 
   if (/^\/menu\/[^/]+$/.test(normalizedPath)) {
     return ['PATCH', 'DELETE'].includes(upperMethod);
   }
 
-  // Settings GET remains public; updates require admin.
+  // Settings management
   if (normalizedPath === '/settings') {
     return upperMethod === 'PUT';
+  }
+
+  // Coupon management
+  // Includes:
+  // GET    /coupons/admin
+  // POST   /coupons/admin
+  // POST   /coupons/admin/generate-code
+  // PATCH  /coupons/admin/:id
+  // DELETE /coupons/admin/:id
+  //
+  // Does NOT include customer endpoint:
+  // POST /coupons/validate
+  if (
+    normalizedPath === '/coupons/admin' ||
+    normalizedPath.startsWith('/coupons/admin/')
+  ) {
+    return true;
   }
 
   return false;
@@ -51,8 +67,10 @@ export async function api<T>(
   init: RequestInit = {}
 ): Promise<T> {
   const headers = new Headers(init.headers);
+
   const method = init.method || 'GET';
 
+  // Automatically set JSON content type
   if (
     init.body &&
     !(init.body instanceof FormData) &&
@@ -63,24 +81,29 @@ export async function api<T>(
 
   const adminRequest = isAdminRequest(path, method);
 
+  // Attach admin authentication token
   if (adminRequest) {
     const token = localStorage.getItem(ADMIN_TOKEN_KEY);
 
     if (!token) {
-      throw new Error('Admin authentication required. Please login again.');
+      throw new Error(
+        'Admin authentication required. Please login again.'
+      );
     }
 
     headers.set('X-Admin-Token', token);
   }
 
-  const response = await fetch(
-    `${API_URL}${path.startsWith('/') ? path : `/${path}`}`,
-    {
-      ...init,
-      headers,
-    }
-  );
+  const url = `${API_URL}${
+    path.startsWith('/') ? path : `/${path}`
+  }`;
 
+  const response = await fetch(url, {
+    ...init,
+    headers,
+  });
+
+  // Handle expired or invalid admin authentication
   if (
     adminRequest &&
     (response.status === 401 || response.status === 403)

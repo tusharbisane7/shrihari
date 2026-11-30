@@ -10,7 +10,17 @@ import { requireAdmin } from '../../middleware/adminAuth.js';
 
 const router = Router();
 
+// =====================================================
+// CONSTANTS
+// =====================================================
+
 const ALLOWED_SESSION_HOURS = [1, 3, 5, 8];
+
+const ALLOWED_SHOP_STATUSES = [
+  'auto',
+  'open',
+  'closed',
+] as const;
 
 const allowedStringFields = [
   'restaurantName',
@@ -146,6 +156,19 @@ const allowedBarcodeTypes = [
   'QR',
 ];
 
+const TIME_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+// =====================================================
+// SHOP TIMING TYPE
+// =====================================================
+
+interface ShopTimingInput {
+  day: number;
+  isOpen: boolean;
+  openTime: string;
+  closeTime: string;
+}
+
 // =====================================================
 // SANITIZE RECEIPT SETTINGS
 // =====================================================
@@ -168,7 +191,6 @@ function sanitizeReceiptSettings(
     ...existing,
   };
 
-  // Paper width
   if (body.paperWidth !== undefined) {
     if (
       !allowedPaperWidths.includes(
@@ -181,7 +203,6 @@ function sanitizeReceiptSettings(
     updates.paperWidth = body.paperWidth;
   }
 
-  // Template
   if (body.template !== undefined) {
     if (
       !allowedTemplates.includes(
@@ -194,7 +215,6 @@ function sanitizeReceiptSettings(
     updates.template = body.template;
   }
 
-  // Font family
   if (body.fontFamily !== undefined) {
     if (
       !allowedFontFamilies.includes(
@@ -207,7 +227,6 @@ function sanitizeReceiptSettings(
     updates.fontFamily = body.fontFamily;
   }
 
-  // Font size
   if (body.fontSize !== undefined) {
     const fontSize = Number(body.fontSize);
 
@@ -222,7 +241,6 @@ function sanitizeReceiptSettings(
     updates.fontSize = fontSize;
   }
 
-  // Font weight
   if (body.fontWeight !== undefined) {
     if (
       !allowedFontWeights.includes(
@@ -235,7 +253,6 @@ function sanitizeReceiptSettings(
     updates.fontWeight = body.fontWeight;
   }
 
-  // Alignment
   if (body.alignment !== undefined) {
     if (
       !allowedAlignments.includes(
@@ -248,7 +265,6 @@ function sanitizeReceiptSettings(
     updates.alignment = body.alignment;
   }
 
-  // Barcode type
   if (body.barcodeType !== undefined) {
     if (
       !allowedBarcodeTypes.includes(
@@ -261,7 +277,6 @@ function sanitizeReceiptSettings(
     updates.barcodeType = body.barcodeType;
   }
 
-  // Boolean fields
   for (const field of booleanReceiptFields) {
     if (body[field] !== undefined) {
       if (typeof body[field] !== 'boolean') {
@@ -272,7 +287,6 @@ function sanitizeReceiptSettings(
     }
   }
 
-  // String fields
   for (const field of stringReceiptFields) {
     if (body[field] !== undefined) {
       if (typeof body[field] !== 'string') {
@@ -284,6 +298,81 @@ function sanitizeReceiptSettings(
   }
 
   return updates;
+}
+
+// =====================================================
+// VALIDATE SHOP TIMINGS
+// =====================================================
+
+function validateShopTimings(
+  input: unknown
+): ShopTimingInput[] | null {
+  if (!Array.isArray(input) || input.length !== 7) {
+    return null;
+  }
+
+  const validDays = new Set<number>();
+  const timings: ShopTimingInput[] = [];
+
+  for (const item of input) {
+    if (
+      !item ||
+      typeof item !== 'object' ||
+      Array.isArray(item)
+    ) {
+      return null;
+    }
+
+    const timing = item as Record<string, unknown>;
+
+    const day = timing.day;
+    const isOpen = timing.isOpen;
+    const openTime = timing.openTime;
+    const closeTime = timing.closeTime;
+
+    if (
+      typeof day !== 'number' ||
+      !Number.isInteger(day) ||
+      day < 0 ||
+      day > 6 ||
+      validDays.has(day)
+    ) {
+      return null;
+    }
+
+    if (typeof isOpen !== 'boolean') {
+      return null;
+    }
+
+    if (
+      typeof openTime !== 'string' ||
+      !TIME_REGEX.test(openTime)
+    ) {
+      return null;
+    }
+
+    if (
+      typeof closeTime !== 'string' ||
+      !TIME_REGEX.test(closeTime)
+    ) {
+      return null;
+    }
+
+    validDays.add(day);
+
+    timings.push({
+      day,
+      isOpen,
+      openTime,
+      closeTime,
+    });
+  }
+
+  if (validDays.size !== 7) {
+    return null;
+  }
+
+  return timings.sort((a, b) => a.day - b.day);
 }
 
 // =====================================================
@@ -426,6 +515,46 @@ router.put(
         }
 
         updates.sessionHours = sessionHours;
+      }
+
+      // -----------------------------------------------
+      // SHOP MANUAL / AUTOMATIC STATUS
+      // -----------------------------------------------
+
+      if (body.shopStatus !== undefined) {
+        if (
+          typeof body.shopStatus !== 'string' ||
+          !ALLOWED_SHOP_STATUSES.includes(
+            body.shopStatus as typeof ALLOWED_SHOP_STATUSES[number]
+          )
+        ) {
+          return res.status(400).json({
+            success: false,
+            message: 'Shop status must be auto, open or closed.',
+          });
+        }
+
+        updates.shopStatus = body.shopStatus;
+      }
+
+      // -----------------------------------------------
+      // WEEKLY SHOP TIMINGS
+      // -----------------------------------------------
+
+      if (body.shopTimings !== undefined) {
+        const timings = validateShopTimings(
+          body.shopTimings
+        );
+
+        if (!timings) {
+          return res.status(400).json({
+            success: false,
+            message:
+              'Invalid shop timings. Provide all seven days with valid opening and closing times.',
+          });
+        }
+
+        updates.shopTimings = timings;
       }
 
       // -----------------------------------------------

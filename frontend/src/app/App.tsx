@@ -1,3 +1,4 @@
+
 import {
   Routes,
   Route,
@@ -32,6 +33,9 @@ import WifiPage from '../features/wifi-management/WifiPage';
 import PrinterPage from '../features/printer/PrinterPage';
 import SettingsPage from '../features/settings/SettingsPage';
 
+// Coupons & Offers
+import CouponsPage from '../features/admin-coupons/CouponsPage';
+
 export default function App() {
   return (
     <>
@@ -39,7 +43,10 @@ export default function App() {
       <PageLoader />
 
       <Routes>
-        {/* Customer Routes */}
+        {/* =========================================
+            CUSTOMER ROUTES
+        ========================================= */}
+
         <Route element={<CustomerLayout />}>
           <Route
             path="/"
@@ -87,7 +94,10 @@ export default function App() {
           />
         </Route>
 
-        {/* Admin Routes */}
+        {/* =========================================
+            ADMIN ROUTES
+        ========================================= */}
+
         <Route
           path="/admin"
           element={<AdminLayout />}
@@ -110,6 +120,12 @@ export default function App() {
           <Route
             path="tracking"
             element={<TrackingBoardPage />}
+          />
+
+          {/* COUPONS & OFFERS */}
+          <Route
+            path="coupons"
+            element={<CouponsPage />}
           />
 
           <Route
@@ -138,7 +154,10 @@ export default function App() {
           />
         </Route>
 
-        {/* Unknown Routes */}
+        {/* =========================================
+            UNKNOWN ROUTES
+        ========================================= */}
+
         <Route
           path="*"
           element={<Navigate to="/" replace />}

@@ -41,6 +41,8 @@ import {
   Eye,
   EyeOff,
   LoaderCircle,
+  Zap,
+  TicketPercent,
 } from 'lucide-react';
 
 import './AdminLayout.scss';
@@ -99,10 +101,7 @@ interface Order {
   createdAt?: string;
 }
 
-type AuthStatus =
-  | 'checking'
-  | 'authenticated'
-  | 'unauthenticated';
+type AuthStatus = 'checking' | 'authenticated' | 'unauthenticated';
 
 // =====================================================
 // NAVIGATION
@@ -113,11 +112,20 @@ const links = [
   ['/admin/menu', 'Menu', Utensils],
   ['/admin/orders', 'Orders', ClipboardList],
   ['/admin/tracking', 'Kitchen board', Kanban],
+  ['/admin/coupons', 'Coupons & Offers', TicketPercent],
   ['/admin/reports', 'Reports', ChartNoAxesCombined],
   ['/admin/tables', 'Tables & QR', QrCode],
   ['/admin/wifi', 'Wi-Fi', Wifi],
   ['/admin/printer', 'Printer', Printer],
   ['/admin/settings', 'Settings', Settings],
+] as const;
+
+const mobilePrimaryLinks = [
+  ['/admin', 'Overview', LayoutDashboard],
+  ['/admin/orders', 'Orders', ClipboardList],
+  ['/admin/tracking', 'Kitchen', Kanban],
+  ['/admin/menu', 'Menu', Utensils],
+  ['/admin/coupons', 'Coupons', TicketPercent],
 ] as const;
 
 // =====================================================
@@ -230,7 +238,10 @@ function getPaymentType(status?: string) {
   return 'pending';
 }
 
-// Convert table number into Marathi digits.
+// =====================================================
+// MARATHI ANNOUNCEMENT HELPERS
+// =====================================================
+
 function getMarathiTableNumber(tableNumber?: string) {
   const value = String(tableNumber || '1').trim();
   const digits = value.match(/\d+/g)?.join('');
@@ -251,6 +262,41 @@ function getMarathiAnnouncement(tableNumber?: string) {
 }
 
 // =====================================================
+// SHARED VYNTARA FOOTER
+// =====================================================
+
+function VyntaraFooter({ compact = false }: { compact?: boolean }) {
+  return (
+    <footer
+      className={`admin-vyntara-footer ${compact ? 'is-compact' : ''}`}
+    >
+      <div className="vyntara-footer-line">
+        <span />
+        <small>POWERED BY</small>
+        <span />
+      </div>
+
+      <a
+        href="https://vyntaralabs.tech"
+        target="_blank"
+        rel="noopener noreferrer"
+        className="vyntara-footer-link"
+        aria-label="Visit Vyntara Technologies website"
+      >
+        <span className="vyntara-footer-mark">V</span>
+
+        <span className="vyntara-footer-text">
+          <strong>VYNTARA TECHNOLOGIES</strong>
+          <small>vyntaralabs.tech</small>
+        </span>
+
+        <ArrowUpRight size={15} className="vyntara-footer-arrow" />
+      </a>
+    </footer>
+  );
+}
+
+// =====================================================
 // ADMIN LAYOUT - AUTHENTICATION GATE
 // =====================================================
 
@@ -260,9 +306,7 @@ export default function AdminLayout() {
 
   const [adminToken, setAdminToken] = useState('');
 
-  // ===================================================
   // VERIFY SAVED ADMIN SESSION
-  // ===================================================
 
   useEffect(() => {
     let active = true;
@@ -318,9 +362,7 @@ export default function AdminLayout() {
     };
   }, []);
 
-  // ===================================================
   // LOGIN
-  // ===================================================
 
   const handleLogin = async (password: string) => {
     const response = await fetch(`${API_URL}/admin-auth/login`, {
@@ -351,9 +393,7 @@ export default function AdminLayout() {
     setAuthStatus('authenticated');
   };
 
-  // ===================================================
   // LOGOUT
-  // ===================================================
 
   const handleLogout = useCallback(() => {
     localStorage.removeItem(ADMIN_TOKEN_KEY);
@@ -362,36 +402,26 @@ export default function AdminLayout() {
     setAuthStatus('unauthenticated');
   }, []);
 
-  // ===================================================
-  // AUTH LOADING SCREEN
-  // ===================================================
+  // AUTH LOADING
 
   if (authStatus === 'checking') {
     return (
       <div className="admin-auth-loading">
-        <LoaderCircle
-          size={30}
-          className="admin-auth-spinner"
-        />
+        <div className="auth-loading-badge">
+          <LoaderCircle size={28} className="admin-auth-spinner" />
+        </div>
 
-        <p>Verifying admin session...</p>
+        <strong>SHRI HARI ADMIN</strong>
+        <p>Verifying administrator session...</p>
       </div>
     );
   }
 
-  // ===================================================
-  // LOGIN SCREEN
-  // ===================================================
+  // LOGIN
 
   if (authStatus === 'unauthenticated') {
-    return (
-      <AdminLogin onLogin={handleLogin} />
-    );
+    return <AdminLogin onLogin={handleLogin} />;
   }
-
-  // ===================================================
-  // AUTHENTICATED WORKSPACE
-  // ===================================================
 
   return (
     <AdminWorkspace
@@ -444,33 +474,36 @@ function AdminLogin({
   return (
     <main className="admin-auth-screen">
       <div className="admin-auth-card">
+        <div className="admin-auth-hero">
+          <div className="auth-hero-pattern" aria-hidden="true" />
 
-        <div className="admin-auth-brand">
-          <div className="admin-auth-brand-icon">
-            <LockKeyhole size={25} />
+          <div className="admin-auth-brand">
+            <div className="admin-auth-brand-icon">
+              <LockKeyhole size={22} />
+            </div>
+
+            <span className="auth-live-pill">
+              <i aria-hidden="true" />
+              SECURE ADMIN PORTAL
+            </span>
           </div>
 
-          <span>SECURE ADMIN ACCESS</span>
+          <div className="admin-auth-heading">
+            <h1>SHRI HARI Control</h1>
+
+            <p>
+              Sign in with your owner password to manage live
+              orders, kitchen board & menu.
+            </p>
+          </div>
         </div>
 
-        <div className="admin-auth-heading">
-          <h1>Welcome back</h1>
-
-          <p>
-            Enter your administrator password to access
-            the restaurant dashboard.
-          </p>
-        </div>
-
-        <form
-          className="admin-auth-form"
-          onSubmit={handleSubmit}
-        >
-          <label htmlFor="admin-password">
-            Admin password
-          </label>
+        <form className="admin-auth-form" onSubmit={handleSubmit}>
+          <label htmlFor="admin-password">Admin password</label>
 
           <div className="admin-password-field">
+            <LockKeyhole size={17} className="field-prefix-icon" />
+
             <input
               id="admin-password"
               type={showPassword ? 'text' : 'password'}
@@ -479,7 +512,7 @@ function AdminLogin({
                 setPassword(event.target.value);
                 setError('');
               }}
-              placeholder="Enter your password"
+              placeholder="Enter administrator password"
               autoComplete="current-password"
               autoFocus
               disabled={loading}
@@ -494,9 +527,9 @@ function AdminLogin({
               }
             >
               {showPassword ? (
-                <EyeOff size={19} />
+                <EyeOff size={18} />
               ) : (
-                <Eye size={19} />
+                <Eye size={18} />
               )}
             </button>
           </div>
@@ -519,27 +552,26 @@ function AdminLogin({
                   size={18}
                   className="admin-auth-spinner"
                 />
-                Verifying...
+                Verifying session...
               </>
             ) : (
               <>
-                Unlock dashboard
-                <ArrowUpRight size={18} />
+                <span>Unlock dashboard</span>
+                <ArrowUpRight size={18} strokeWidth={2.5} />
               </>
             )}
           </button>
+
+          <div className="admin-auth-security">
+            <Zap size={14} />
+            <span>
+              Real-time order alerts & Marathi voice enabled
+            </span>
+          </div>
         </form>
-
-        <div className="admin-auth-security">
-          <LockKeyhole size={15} />
-          <span>Protected administrator access</span>
-        </div>
-
       </div>
 
-      <p className="admin-auth-footer">
-        Restaurant Management System
-      </p>
+      <VyntaraFooter compact />
     </main>
   );
 }
@@ -556,7 +588,7 @@ function AdminWorkspace({
   onLogout: () => void;
 }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [restaurantName, setRestaurantName] = useState('QR Dine');
+  const [restaurantName, setRestaurantName] = useState('SHRI HARI');
 
   const [alertQueue, setAlertQueue] = useState<Order[]>([]);
 
@@ -574,9 +606,7 @@ function AdminWorkspace({
 
   const activeOrder = alertQueue[0] || null;
 
-  // ===================================================
-  // HANDLE INVALID / EXPIRED SESSION
-  // ===================================================
+  // INVALID / EXPIRED SESSION
 
   useEffect(() => {
     const handleUnauthorized = () => {
@@ -596,9 +626,7 @@ function AdminWorkspace({
     };
   }, [onLogout]);
 
-  // ===================================================
   // RESTAURANT SETTINGS
-  // ===================================================
 
   useEffect(() => {
     let active = true;
@@ -630,9 +658,7 @@ function AdminWorkspace({
     };
   }, []);
 
-  // ===================================================
-  // UNLOCK AUDIO AFTER ADMIN INTERACTION
-  // ===================================================
+  // UNLOCK AUDIO
 
   const unlockAudio = useCallback(async () => {
     try {
@@ -684,9 +710,7 @@ function AdminWorkspace({
     };
   }, [unlockAudio]);
 
-  // ===================================================
   // ORDER ALERT MELODY
-  // ===================================================
 
   const playOrderSound = useCallback(() => {
     const context = audioContext.current;
@@ -735,9 +759,7 @@ function AdminWorkspace({
     });
   }, []);
 
-  // ===================================================
   // MARATHI VOICE ANNOUNCEMENT
-  // ===================================================
 
   const speakMarathiAnnouncement = useCallback(
     (order: Order) => {
@@ -755,9 +777,7 @@ function AdminWorkspace({
         order.tableNumber
       );
 
-      const utterance = new SpeechSynthesisUtterance(
-        message
-      );
+      const utterance = new SpeechSynthesisUtterance(message);
 
       utterance.lang = 'mr-IN';
       utterance.rate = 0.88;
@@ -788,9 +808,7 @@ function AdminWorkspace({
     []
   );
 
-  // ===================================================
   // PLAY ALERT FOR CURRENT ORDER
-  // ===================================================
 
   useEffect(() => {
     if (
@@ -824,9 +842,7 @@ function AdminWorkspace({
     speakMarathiAnnouncement,
   ]);
 
-  // ===================================================
   // GLOBAL ORDER DETECTION
-  // ===================================================
 
   const loadGlobalOrders = useCallback(async () => {
     if (requestInProgress.current) return;
@@ -848,7 +864,6 @@ function AdminWorkspace({
           })
         : [];
 
-      // First request only registers existing orders.
       if (!initialLoadComplete.current) {
         knownOrderIds.current = new Set(
           latestOrders
@@ -905,9 +920,7 @@ function AdminWorkspace({
     }
   }, [token, onLogout]);
 
-  // ===================================================
   // START GLOBAL LISTENER
-  // ===================================================
 
   useEffect(() => {
     let active = true;
@@ -931,17 +944,13 @@ function AdminWorkspace({
     };
   }, [loadGlobalOrders]);
 
-  // ===================================================
-  // CLOSE CURRENT ALERT / PROCESS NEXT
-  // ===================================================
+  // DISMISS ALERT
 
   const dismissOrderAlert = () => {
     setAlertQueue((previous) => previous.slice(1));
   };
 
-  // ===================================================
   // SIDEBAR
-  // ===================================================
 
   const currentPage =
     links.find(([to]) =>
@@ -954,9 +963,7 @@ function AdminWorkspace({
     setSidebarOpen(false);
   };
 
-  // ===================================================
   // CLEANUP
-  // ===================================================
 
   useEffect(() => {
     return () => {
@@ -969,15 +976,10 @@ function AdminWorkspace({
     };
   }, []);
 
-  // ===================================================
   // RENDER
-  // ===================================================
 
   return (
     <div className="admin-shell">
-
-      {/* MOBILE OVERLAY */}
-
       {sidebarOpen && (
         <button
           type="button"
@@ -995,7 +997,14 @@ function AdminWorkspace({
         }`}
       >
         <div className="admin-sidebar-brand">
-          <Brand name={restaurantName} />
+          <div className="sidebar-brand-wrap">
+            <Brand name={restaurantName} />
+
+            <span className="sidebar-live-badge">
+              <i aria-hidden="true" />
+              LIVE
+            </span>
+          </div>
 
           <button
             type="button"
@@ -1003,15 +1012,13 @@ function AdminWorkspace({
             aria-label="Close sidebar"
             onClick={closeSidebar}
           >
-            <X size={20} />
+            <X size={19} />
           </button>
         </div>
 
-        <div className="side-label">
-          WORKSPACE
-        </div>
+        <div className="side-label">WORKSPACE</div>
 
-        <nav className="admin-navigation">
+        <nav className="admin-navigation" aria-label="Admin sidebar">
           {links.map(([to, label, Icon]) => (
             <NavLink
               key={to}
@@ -1019,19 +1026,16 @@ function AdminWorkspace({
               end={to === '/admin'}
               onClick={closeSidebar}
               className={({ isActive }) =>
-                `admin-nav-link ${
-                  isActive ? 'active' : ''
-                }`
+                `admin-nav-link ${isActive ? 'active' : ''}`
               }
             >
-              <Icon size={19} strokeWidth={1.9} />
+              <span className="nav-icon-box">
+                <Icon size={18} strokeWidth={2.1} />
+              </span>
 
-              <span>{label}</span>
+              <span className="nav-label-text">{label}</span>
 
-              <ChevronRight
-                size={15}
-                className="nav-chevron"
-              />
+              <ChevronRight size={15} className="nav-chevron" />
             </NavLink>
           ))}
         </nav>
@@ -1046,7 +1050,7 @@ function AdminWorkspace({
 
             <div>
               <b>{restaurantName}</b>
-              <small>Management portal</small>
+              <small>Live POS & Kitchen Sync</small>
             </div>
           </div>
 
@@ -1055,10 +1059,13 @@ function AdminWorkspace({
 
             <div className="admin-profile-info">
               <b>Restaurant Admin</b>
-              <small>Owner account</small>
+              <small>Owner session active</small>
             </div>
 
-            <span className="admin-profile-status" />
+            <span
+              className="admin-profile-status"
+              title="Online"
+            />
           </div>
 
           <button
@@ -1066,18 +1073,15 @@ function AdminWorkspace({
             className="admin-logout-button"
             onClick={onLogout}
           >
-            <LogOut size={17} />
+            <LogOut size={16} />
             <span>Logout</span>
           </button>
         </div>
       </aside>
 
-      {/* MAIN SECTION */}
+      {/* MAIN WORKSPACE */}
 
       <main className="admin-main">
-
-        {/* TOPBAR */}
-
         <header className="admin-topbar">
           <div className="admin-topbar-left">
             <button
@@ -1087,20 +1091,27 @@ function AdminWorkspace({
               aria-expanded={sidebarOpen}
               onClick={() => setSidebarOpen(true)}
             >
-              <MenuIcon size={21} />
+              <MenuIcon size={20} />
             </button>
 
             <div className="admin-breadcrumb">
-              <span>{restaurantName}</span>
-              <ChevronRight size={14} />
+              <span className="crumb-brand">{restaurantName}</span>
+              <ChevronRight size={14} className="crumb-sep" />
               <b>{currentPage}</b>
             </div>
           </div>
 
           <div className="admin-topbar-right">
+            {alertQueue.length > 0 && (
+              <span className="topbar-alert-pill">
+                <i aria-hidden="true" />
+                {alertQueue.length} New
+              </span>
+            )}
+
             <div className="admin-workspace-status">
               <span className="live-indicator" />
-              <span>Live workspace</span>
+              <span>Live sync</span>
             </div>
 
             <button
@@ -1114,16 +1125,38 @@ function AdminWorkspace({
           </div>
         </header>
 
-        {/* PAGE CONTENT */}
+        {/* ROUTE CONTENT */}
 
-        <div className="admin-content">
+        <div key={location.pathname} className="admin-content">
           <Outlet />
         </div>
+
+        <VyntaraFooter />
       </main>
 
-      {/* =================================================
-          GLOBAL NEW ORDER ALERT
-      ================================================= */}
+      {/* MOBILE BOTTOM NAVIGATION */}
+
+      <nav
+        className="admin-mobile-dock"
+        aria-label="Quick admin navigation"
+      >
+        {mobilePrimaryLinks.map(([to, label, Icon]) => (
+          <NavLink
+            key={to}
+            to={to}
+            end={to === '/admin'}
+            onClick={closeSidebar}
+            className={({ isActive }) =>
+              `admin-dock-link ${isActive ? 'active' : ''}`
+            }
+          >
+            <Icon size={19} strokeWidth={2.2} />
+            <span>{label}</span>
+          </NavLink>
+        ))}
+      </nav>
+
+      {/* GLOBAL NEW ORDER ALERT */}
 
       {activeOrder && (
         <div className="global-order-overlay">
@@ -1133,17 +1166,15 @@ function AdminWorkspace({
             aria-modal="true"
             aria-labelledby="global-order-title"
           >
-
-            {/* MODAL HEADER */}
-
             <div className="global-order-header">
               <div className="global-order-icon">
-                <ShoppingBag size={27} />
+                <span className="order-beacon-ring" aria-hidden="true" />
+                <ShoppingBag size={24} />
               </div>
 
               <div className="global-order-live">
                 <span />
-                LIVE ORDER
+                LIVE ORDER ALERT
               </div>
 
               <span className="global-order-queue">
@@ -1152,8 +1183,6 @@ function AdminWorkspace({
                   : 'New arrival'}
               </span>
             </div>
-
-            {/* ANNOUNCEMENT */}
 
             <div className="global-order-announcement">
               <span className="global-order-eyebrow">
@@ -1167,20 +1196,14 @@ function AdminWorkspace({
               <div className="global-order-table">
                 <span>टेबल नंबर</span>
                 <strong>
-                  {getMarathiTableNumber(
-                    activeOrder.tableNumber
-                  )}
+                  {getMarathiTableNumber(activeOrder.tableNumber)}
                 </strong>
               </div>
 
               <p>
-                {getMarathiAnnouncement(
-                  activeOrder.tableNumber
-                )}
+                {getMarathiAnnouncement(activeOrder.tableNumber)}
               </p>
             </div>
-
-            {/* ORDER SUMMARY */}
 
             <div className="global-order-summary">
               <div>
@@ -1190,13 +1213,9 @@ function AdminWorkspace({
 
               <div>
                 <small>ORDER TOTAL</small>
-                <strong>
-                  {formatCurrency(activeOrder.total)}
-                </strong>
+                <strong>{formatCurrency(activeOrder.total)}</strong>
               </div>
             </div>
-
-            {/* CUSTOMER DETAILS */}
 
             <div className="global-order-customer">
               <div>
@@ -1208,7 +1227,7 @@ function AdminWorkspace({
 
               <div>
                 <span>Table</span>
-                <strong>{activeOrder.tableNumber}</strong>
+                <strong>Table {activeOrder.tableNumber}</strong>
               </div>
 
               <div>
@@ -1218,8 +1237,6 @@ function AdminWorkspace({
                 </strong>
               </div>
             </div>
-
-            {/* ITEMS */}
 
             <div className="global-order-items">
               <div className="global-order-items-heading">
@@ -1247,8 +1264,7 @@ function AdminWorkspace({
                     <span>
                       {item.unitPrice !== undefined
                         ? formatCurrency(
-                            Number(item.unitPrice) *
-                              getQuantity(item)
+                            Number(item.unitPrice) * getQuantity(item)
                           )
                         : `Qty ${getQuantity(item)}`}
                     </span>
@@ -1261,37 +1277,26 @@ function AdminWorkspace({
               )}
             </div>
 
-            {/* PAYMENT STATUS */}
-
             <div
               className={`global-order-payment ${getPaymentType(
                 activeOrder.paymentStatus
               )}`}
             >
-              {getPaymentType(
-                activeOrder.paymentStatus
-              ) === 'received' ? (
+              {getPaymentType(activeOrder.paymentStatus) === 'received' ? (
                 <CheckCircle2 size={17} />
               ) : (
                 <AlertCircle size={17} />
               )}
 
               <span>
-                Payment:{' '}
-                {getPaymentLabel(activeOrder.paymentStatus)}
+                Payment: {getPaymentLabel(activeOrder.paymentStatus)}
               </span>
             </div>
 
-            {/* TOTAL */}
-
             <div className="global-order-total">
               <span>Total payable</span>
-              <strong>
-                {formatCurrency(activeOrder.total)}
-              </strong>
+              <strong>{formatCurrency(activeOrder.total)}</strong>
             </div>
-
-            {/* ACTIONS */}
 
             <div className="global-order-actions">
               <button
@@ -1310,16 +1315,15 @@ function AdminWorkspace({
                   navigate('/admin/orders');
                 }}
               >
-                Manage orders
-                <ArrowUpRight size={17} />
+                <span>Manage orders</span>
+                <ArrowUpRight size={17} strokeWidth={2.5} />
               </button>
             </div>
 
             <div className="global-order-audio-status">
-              <Volume2 size={15} />
-              Marathi voice announcement enabled
+              <Volume2 size={15} className="voice-wave-icon" />
+              <span>Marathi voice announcement enabled</span>
             </div>
-
           </section>
         </div>
       )}

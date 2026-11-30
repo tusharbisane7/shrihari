@@ -1,5 +1,5 @@
-
 import { useCallback, useEffect, useState } from 'react';
+
 import {
   RefreshCw,
   Search,
@@ -9,20 +9,40 @@ import {
   Clock3,
   IndianRupee,
   Printer,
+  X,
+  ChefHat,
+  FileText,
+  TicketPercent,
 } from 'lucide-react';
+
 import JsBarcode from 'jsbarcode';
 
 import SectionTitle from '../../components/SectionTitle';
 import { api } from '../../services/api';
+
 import './AdminOrdersPage.scss';
 
+// =====================================================
+// TYPES
+// =====================================================
+
 interface OrderItem {
+  menuItem?: string;
   name: string;
   size?: string;
   quantity?: number;
   qty?: number;
   unitPrice?: number;
   discount?: number;
+  image?: string;
+  prepMinutes?: number;
+}
+
+interface OrderCoupon {
+  code: string;
+  discountType: 'percentage' | 'flat';
+  discountValue: number;
+  discountAmount: number;
 }
 
 interface Order {
@@ -30,14 +50,34 @@ interface Order {
   orderNumber: string;
   customerName: string;
   tableNumber: string;
+
   utr?: string;
+
   items?: OrderItem[];
+
+  subtotal: number;
+  itemDiscount?: number;
+  coupon?: OrderCoupon | null;
+
+  // Legacy compatibility
+  couponCode?: string;
+  couponDiscount?: number;
+
   total: number;
-  subtotal?: number;
   tax?: number;
+
   status: string;
   paymentStatus?: string;
+
   createdAt?: string;
+
+  cookingPreferences?: string[];
+  cookingInstructions?: string;
+}
+
+interface PopupPosition {
+  top: number;
+  left: number;
 }
 
 type PaymentStatus =
@@ -63,17 +103,24 @@ const PAYMENT_STATUSES: PaymentStatus[] = [
   'refunded',
 ];
 
+// =====================================================
+// RECEIPT SETTINGS
+// =====================================================
+
 interface ReceiptSettings {
   shopName?: string;
   address?: string;
   pincode?: string;
   phone?: string;
   gstin?: string;
+
   width?: '58mm' | '80mm';
   template?: 'classic' | 'modern' | 'compact';
+
   fontFamily?: string;
   fontSize?: number;
   shopNameSize?: number;
+
   alignment?: 'left' | 'center' | 'right';
   boldShopName?: boolean;
 
@@ -81,10 +128,12 @@ interface ReceiptSettings {
   showAddress?: boolean;
   showPhone?: boolean;
   showGstin?: boolean;
+
   showOrderNumber?: boolean;
   showCustomer?: boolean;
   showTable?: boolean;
   showDate?: boolean;
+
   showItemPrice?: boolean;
   showSubtotal?: boolean;
   showTax?: boolean;
@@ -110,16 +159,19 @@ interface SettingsResponse {
 }
 
 const DEFAULT_RECEIPT_SETTINGS: ReceiptSettings = {
-  shopName: 'QR Dine Restaurant',
+  shopName: 'SHRI HARI',
   address: '',
   pincode: '',
   phone: '',
   gstin: '',
+
   width: '80mm',
   template: 'classic',
+
   fontFamily: 'Arial',
   fontSize: 12,
   shopNameSize: 20,
+
   alignment: 'center',
   boldShopName: true,
 
@@ -127,10 +179,12 @@ const DEFAULT_RECEIPT_SETTINGS: ReceiptSettings = {
   showAddress: true,
   showPhone: true,
   showGstin: false,
+
   showOrderNumber: true,
   showCustomer: true,
   showTable: true,
   showDate: true,
+
   showItemPrice: true,
   showSubtotal: true,
   showTax: false,
@@ -144,20 +198,32 @@ const DEFAULT_RECEIPT_SETTINGS: ReceiptSettings = {
   footerMessage: 'Please visit again.',
 };
 
+// =====================================================
+// HELPERS
+// =====================================================
+
 function normalize(value?: string) {
   return String(value || '').trim().toLowerCase();
+}
+
+function getCouponCode(order: Order) {
+  return order.coupon?.code || order.couponCode || '';
+}
+
+function getCouponDiscount(order: Order) {
+  return Number(order.coupon?.discountAmount ?? order.couponDiscount ?? 0);
 }
 
 function getPaymentValue(status?: string): PaymentStatus {
   const value = normalize(status);
 
-  if (['received', 'verified', 'success', 'successful'].includes(value)) {
+  if (
+    ['received', 'verified', 'success', 'successful'].includes(value)
+  ) {
     return 'paid';
   }
 
-  if (
-    PAYMENT_STATUSES.includes(value as PaymentStatus)
-  ) {
+  if (PAYMENT_STATUSES.includes(value as PaymentStatus)) {
     return value as PaymentStatus;
   }
 
@@ -182,10 +248,14 @@ function getQuantity(item: OrderItem) {
 
 function formatCurrency(value: number) {
   return Number(value || 0).toLocaleString('en-IN', {
+    minimumFractionDigits: 0,
     maximumFractionDigits: 2,
   });
 }
 
+function formatPrice(value: number) {
+  return `₹${formatCurrency(value)}`;
+}
 function escapeHtml(value: unknown) {
   return String(value ?? '')
     .replace(/&/g, '&amp;')
@@ -205,9 +275,19 @@ function safeFont(font?: string) {
     'sans-serif',
   ];
 
-  return allowedFonts.includes(font || '')
-    ? font!
-    : 'Arial';
+  return allowedFonts.includes(font || '') ? font! : 'Arial';
+}
+
+function getCookingLabel(value: string) {
+  const labels: Record<string, string> = {
+    regular: 'Regular preparation',
+    'less-spicy': 'Less spicy',
+    'extra-spicy': 'Extra spicy',
+    'less-oil': 'Less oil',
+    'extra-crispy': 'Extra crispy',
+  };
+
+  return labels[value] || value.replace(/-/g, ' ');
 }
 
 // =====================================================
@@ -218,11 +298,7 @@ function printThermalReceipt(
   order: Order,
   receiptSettings?: ReceiptSettings
 ) {
-  const printWindow = window.open(
-    '',
-    '_blank',
-    'width=420,height=700'
-  );
+  const printWindow = window.open('', '_blank', 'width=420,height=700');
 
   if (!printWindow) {
     alert('Please allow pop-ups to print the receipt.');
@@ -239,10 +315,7 @@ function printThermalReceipt(
   const maxWidth = width === '58mm' ? '54mm' : '76mm';
   const font = safeFont(s.fontFamily);
   const fontSize = Math.max(8, Number(s.fontSize) || 12);
-  const shopNameSize = Math.max(
-    12,
-    Number(s.shopNameSize) || 20
-  );
+  const shopNameSize = Math.max(12, Number(s.shopNameSize) || 20);
 
   const alignment = ['left', 'center', 'right'].includes(
     String(s.alignment)
@@ -254,8 +327,7 @@ function printThermalReceipt(
     ? new Date(order.createdAt).toLocaleString('en-IN')
     : new Date().toLocaleString('en-IN');
 
-  const currency = (amount: number) =>
-    `₹${formatCurrency(amount)}`;
+  const currency = (amount: number) => formatPrice(amount);
 
   const row = (label: string, value: string) => `
     <div class="line">
@@ -264,54 +336,46 @@ function printThermalReceipt(
     </div>
   `;
 
-  // Item list
   const itemRows = items.length
-    ? items.map((item) => {
-        const quantity = getQuantity(item);
-        const unitPrice = Number(item.unitPrice || 0);
-        const lineTotal = unitPrice * quantity;
+    ? items
+        .map((item) => {
+          const quantity = getQuantity(item);
+          const unitPrice = Number(item.unitPrice || 0);
+          const lineTotal = unitPrice * quantity;
 
-        return `
-          <div class="item">
-            <div class="item-name">
-              ${escapeHtml(item.name || 'Food item')}
-              ${item.size ? ` (${escapeHtml(item.size)})` : ''}
-            </div>
+          return `
+            <div class="item">
+              <div class="item-name">
+                ${escapeHtml(item.name || 'Food item')}
+                ${item.size ? ` (${escapeHtml(item.size)})` : ''}
+              </div>
 
-            <div class="item-details">
-              <span>${quantity} × ${currency(unitPrice)}</span>
-              ${
-                s.showItemPrice
-                  ? `<span>${currency(lineTotal)}</span>`
-                  : ''
-              }
+              <div class="item-details">
+                <span>${quantity} × ${currency(unitPrice)}</span>
+                ${s.showItemPrice ? `<span>${currency(lineTotal)}</span>` : ''}
+              </div>
             </div>
-          </div>
-        `;
-      }).join('')
+          `;
+        })
+        .join('')
     : '<div class="empty-items">Item details unavailable</div>';
 
-  // Generate barcode with actual order number
   let barcodeData = '';
 
   if (s.showBarcode) {
     try {
       const canvas = document.createElement('canvas');
 
-      JsBarcode(
-        canvas,
-        String(order.orderNumber || order._id),
-        {
-          format: 'CODE128',
-          width: 1.5,
-          height: 42,
-          displayValue: true,
-          fontSize: 10,
-          margin: 2,
-          background: '#ffffff',
-          lineColor: '#111111',
-        }
-      );
+      JsBarcode(canvas, String(order.orderNumber || order._id), {
+        format: 'CODE128',
+        width: 1.5,
+        height: 42,
+        displayValue: true,
+        fontSize: 10,
+        margin: 2,
+        background: '#ffffff',
+        lineColor: '#111111',
+      });
 
       barcodeData = canvas.toDataURL('image/png');
     } catch {
@@ -319,13 +383,10 @@ function printThermalReceipt(
     }
   }
 
-  // Restaurant details
   const shopDetails = [
     s.showAddress && s.address
       ? `<div>${escapeHtml(s.address)}${
-          s.pincode
-            ? ` - ${escapeHtml(s.pincode)}`
-            : ''
+          s.pincode ? ` - ${escapeHtml(s.pincode)}` : ''
         }</div>`
       : '',
 
@@ -338,56 +399,48 @@ function printThermalReceipt(
       : '',
   ].join('');
 
-  // Order details
   const details = [
     s.showOrderNumber
-      ? row(
-          'Order No.',
-          escapeHtml(order.orderNumber || order._id)
-        )
+      ? row('Order No.', escapeHtml(order.orderNumber || order._id))
       : '',
 
     s.showCustomer
-      ? row(
-          'Customer',
-          escapeHtml(order.customerName || 'Guest')
-        )
+      ? row('Customer', escapeHtml(order.customerName || 'Guest'))
       : '',
 
     s.showTable
-      ? row(
-          'Table',
-          escapeHtml(order.tableNumber || '-')
-        )
+      ? row('Table', escapeHtml(order.tableNumber || '-'))
       : '',
 
-    s.showDate
-      ? row('Date', escapeHtml(orderDate))
-      : '',
-  ].filter(Boolean).join('');
+    s.showDate ? row('Date', escapeHtml(orderDate)) : '',
+  ]
+    .filter(Boolean)
+    .join('');
 
   const subtotal = Number(
     order.subtotal ??
       items.reduce(
         (sum, item) =>
           sum +
-          Number(item.unitPrice || 0) * getQuantity(item),
+          (Number(item.unitPrice || 0) + Number(item.discount || 0)) *
+            getQuantity(item),
         0
       )
   );
 
+  const itemDiscount = Number(order.itemDiscount || 0);
+  const couponDiscount = getCouponDiscount(order);
+  const couponCode = getCouponCode(order);
   const tax = Number(order.tax || 0);
   const total = Number(order.total || 0);
-
-  const paymentStatus = formatPaymentStatus(
-    order.paymentStatus
-  );
+  const paymentStatus = formatPaymentStatus(order.paymentStatus);
 
   const receiptHtml = `
     <!DOCTYPE html>
     <html>
       <head>
         <meta charset="UTF-8" />
+
         <title>Receipt - ${escapeHtml(order.orderNumber)}</title>
 
         <style>
@@ -531,7 +584,7 @@ function printThermalReceipt(
           }
 
           <h1 class="shop-name">
-            ${escapeHtml(s.shopName || 'Restaurant')}
+            ${escapeHtml(s.shopName || 'SHRI HARI')}
           </h1>
 
           <div class="shop-details">
@@ -563,17 +616,26 @@ function printThermalReceipt(
 
         <div class="divider"></div>
 
+        ${s.showSubtotal ? row('Subtotal', currency(subtotal)) : ''}
+
         ${
-          s.showSubtotal
-            ? row('Subtotal', currency(subtotal))
+          itemDiscount > 0
+            ? row('Menu discount', `-${currency(itemDiscount)}`)
             : ''
         }
 
         ${
-          s.showTax && tax > 0
-            ? row('Tax', currency(tax))
+          couponDiscount > 0
+            ? row(
+                couponCode
+                  ? `Coupon (${escapeHtml(couponCode)})`
+                  : 'Coupon discount',
+                `-${currency(couponDiscount)}`
+              )
             : ''
         }
+
+        ${s.showTax && tax > 0 ? row('Tax', currency(tax)) : ''}
 
         ${
           s.showTotal
@@ -586,17 +648,9 @@ function printThermalReceipt(
             : ''
         }
 
-        ${
-          s.showPayment
-            ? row('Payment', escapeHtml(paymentStatus))
-            : ''
-        }
+        ${s.showPayment ? row('Payment', escapeHtml(paymentStatus)) : ''}
 
-        ${
-          order.utr
-            ? row('UTR / Reference', escapeHtml(order.utr))
-            : ''
-        }
+        ${order.utr ? row('UTR / Reference', escapeHtml(order.utr)) : ''}
 
         ${row('Order status', escapeHtml(order.status || ''))}
 
@@ -619,11 +673,7 @@ function printThermalReceipt(
               : ''
           }
 
-          ${
-            s.footerMessage
-              ? `<div>${escapeHtml(s.footerMessage)}</div>`
-              : ''
-          }
+          ${s.footerMessage ? `<div>${escapeHtml(s.footerMessage)}</div>` : ''}
 
           <div style="margin-top:6px">
             Powered by Vyntara Technologies
@@ -633,6 +683,7 @@ function printThermalReceipt(
         <script>
           window.onload = function () {
             window.focus();
+
             setTimeout(function () {
               window.print();
             }, 250);
@@ -659,39 +710,101 @@ export default function AdminOrdersPage() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [updating, setUpdating] = useState<string | null>(null);
-  const [updatingPayment, setUpdatingPayment] =
-    useState<string | null>(null);
+  const [updatingPayment, setUpdatingPayment] = useState<string | null>(
+    null
+  );
 
   const [search, setSearch] = useState('');
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
+  const [selectedCookingOrder, setSelectedCookingOrder] =
+    useState<Order | null>(null);
+  const [cookingPopupPos, setCookingPopupPos] =
+    useState<PopupPosition | null>(null);
+
+  const closeCookingPopup = useCallback(() => {
+    setSelectedCookingOrder(null);
+    setCookingPopupPos(null);
+  }, []);
+
+  const openCookingPopup = (order: Order, buttonEl: HTMLElement) => {
+    if (selectedCookingOrder?._id === order._id) {
+      closeCookingPopup();
+      return;
+    }
+
+    const rect = buttonEl.getBoundingClientRect();
+    const popupWidth = Math.min(340, window.innerWidth - 24);
+    const popupEstimatedHeight = 290;
+
+    const left = Math.min(
+      Math.max(12, rect.right - popupWidth),
+      window.innerWidth - popupWidth - 12
+    );
+
+    const openBelowTop = rect.bottom + 8;
+    const top =
+      openBelowTop + popupEstimatedHeight > window.innerHeight - 12
+        ? Math.max(12, rect.top - popupEstimatedHeight - 8)
+        : openBelowTop;
+
+    setSelectedCookingOrder(order);
+    setCookingPopupPos({ top, left });
+  };
+
+  useEffect(() => {
+    if (!selectedCookingOrder) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        closeCookingPopup();
+      }
+    };
+
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (
+        target?.closest('.cooking-modal') ||
+        target?.closest('.cooking-details-btn')
+      ) {
+        return;
+      }
+      closeCookingPopup();
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('pointerdown', handlePointerDown);
+
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('pointerdown', handlePointerDown);
+    };
+  }, [selectedCookingOrder, closeCookingPopup]);
+
   // =====================================================
   // LOAD ORDERS
   // =====================================================
 
-  const loadOrders = useCallback(
-    async (showLoader = false) => {
-      try {
-        if (showLoader) setLoading(true);
-
-        setError('');
-
-        const data = await api<Order[]>('/orders');
-
-        setOrders(Array.isArray(data) ? data : []);
-      } catch (err) {
-        setError(
-          err instanceof Error
-            ? err.message
-            : 'Unable to load orders.'
-        );
-      } finally {
-        setLoading(false);
+  const loadOrders = useCallback(async (showLoader = false) => {
+    try {
+      if (showLoader) {
+        setLoading(true);
       }
-    },
-    []
-  );
+
+      setError('');
+
+      const data = await api<Order[]>('/orders');
+
+      setOrders(Array.isArray(data) ? data : []);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Unable to load orders.'
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     loadOrders(true);
@@ -700,17 +813,16 @@ export default function AdminOrdersPage() {
       loadOrders();
     }, 15000);
 
-    return () => window.clearInterval(interval);
+    return () => {
+      window.clearInterval(interval);
+    };
   }, [loadOrders]);
 
   // =====================================================
   // UPDATE ORDER STATUS
   // =====================================================
 
-  const changeStatus = async (
-    order: Order,
-    status: string
-  ) => {
+  const changeStatus = async (order: Order, status: string) => {
     if (order.status === status) return;
 
     try {
@@ -722,32 +834,23 @@ export default function AdminOrdersPage() {
         success: boolean;
         order: Order;
         message?: string;
-      }>(
-        `/orders/${encodeURIComponent(order.orderNumber)}/status`,
-        {
-          method: 'PATCH',
-          body: JSON.stringify({
-            status,
-            note: `Status updated to ${status} by admin.`,
-          }),
-        }
-      );
+      }>(`/orders/${encodeURIComponent(order.orderNumber)}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          status,
+          note: `Status updated to ${status} by admin.`,
+        }),
+      });
 
       if (!result.success || !result.order) {
-        throw new Error(
-          result.message || 'Status update failed.'
-        );
+        throw new Error(result.message || 'Status update failed.');
       }
 
-      setOrders(previous =>
-        previous.map(item =>
-          item._id === order._id ? result.order : item
-        )
+      setOrders((previous) =>
+        previous.map((item) => (item._id === order._id ? result.order : item))
       );
 
-      setSuccess(
-        `${order.orderNumber} status updated to ${status}.`
-      );
+      setSuccess(`${order.orderNumber} status updated to ${status}.`);
     } catch (err) {
       setError(
         err instanceof Error
@@ -782,13 +885,12 @@ export default function AdminOrdersPage() {
         success: boolean;
         order: Order;
         message?: string;
-      }>(
-        `/orders/${encodeURIComponent(order.orderNumber)}/payment`,
-        {
-          method: 'PATCH',
-          body: JSON.stringify({ paymentStatus }),
-        }
-      );
+      }>(`/orders/${encodeURIComponent(order.orderNumber)}/payment`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          paymentStatus,
+        }),
+      });
 
       if (!result.success || !result.order) {
         throw new Error(
@@ -796,14 +898,14 @@ export default function AdminOrdersPage() {
         );
       }
 
-      setOrders(previous =>
-        previous.map(item =>
-          item._id === order._id ? result.order : item
-        )
+      setOrders((previous) =>
+        previous.map((item) => (item._id === order._id ? result.order : item))
       );
 
       setSuccess(
-        `${order.orderNumber} payment marked as ${formatPaymentStatus(paymentStatus)}.`
+        `${order.orderNumber} payment marked as ${formatPaymentStatus(
+          paymentStatus
+        )}.`
       );
     } catch (err) {
       setError(
@@ -831,18 +933,12 @@ export default function AdminOrdersPage() {
 
       printThermalReceipt(order, {
         ...saved,
-        shopName:
-          saved.shopName || legacy.restaurantName,
-        address:
-          saved.address || legacy.address,
-        phone:
-          saved.phone || legacy.phone,
-        pincode:
-          saved.pincode || legacy.pincode,
+        shopName: saved.shopName || legacy.restaurantName,
+        address: saved.address || legacy.address,
+        phone: saved.phone || legacy.phone,
+        pincode: saved.pincode || legacy.pincode,
       });
     } catch {
-      // If settings request fails, still allow printing
-      // with the default receipt configuration.
       printThermalReceipt(order);
     }
   };
@@ -851,10 +947,12 @@ export default function AdminOrdersPage() {
   // FILTER ORDERS
   // =====================================================
 
-  const filteredOrders = orders.filter(order => {
+  const filteredOrders = orders.filter((order) => {
     const query = search.trim().toLowerCase();
 
     if (!query) return true;
+
+    const couponCode = getCouponCode(order);
 
     return (
       order.orderNumber?.toLowerCase().includes(query) ||
@@ -862,7 +960,12 @@ export default function AdminOrdersPage() {
       order.tableNumber?.toLowerCase().includes(query) ||
       order.utr?.toLowerCase().includes(query) ||
       order.status?.toLowerCase().includes(query) ||
-      order.paymentStatus?.toLowerCase().includes(query)
+      order.paymentStatus?.toLowerCase().includes(query) ||
+      couponCode.toLowerCase().includes(query) ||
+      order.cookingInstructions?.toLowerCase().includes(query) ||
+      order.cookingPreferences?.some((item) =>
+        item.toLowerCase().includes(query)
+      )
     );
   });
 
@@ -870,30 +973,25 @@ export default function AdminOrdersPage() {
   // SUMMARY
   // =====================================================
 
-  const receivedPayments = orders.filter(order =>
-    getPaymentValue(order.paymentStatus) === 'paid'
+  const receivedPayments = orders.filter(
+    (order) => getPaymentValue(order.paymentStatus) === 'paid'
   ).length;
 
-  const pendingPayments = orders.filter(order =>
+  const pendingPayments = orders.filter((order) =>
     ['pending', 'verification'].includes(
       getPaymentValue(order.paymentStatus)
     )
   ).length;
 
-  const failedPayments = orders.filter(order =>
+  const failedPayments = orders.filter((order) =>
     ['failed', 'refunded'].includes(
       getPaymentValue(order.paymentStatus)
     )
   ).length;
 
   const totalRevenue = orders
-    .filter(order =>
-      getPaymentValue(order.paymentStatus) === 'paid'
-    )
-    .reduce(
-      (sum, order) => sum + Number(order.total || 0),
-      0
-    );
+    .filter((order) => getPaymentValue(order.paymentStatus) === 'paid')
+    .reduce((sum, order) => sum + Number(order.total || 0), 0);
 
   // =====================================================
   // RENDER
@@ -902,12 +1000,12 @@ export default function AdminOrdersPage() {
   return (
     <div className="admin-orders-page">
       <SectionTitle
+        eyebrow="ORDER OPERATIONS"
         title="Orders"
         description="Review customer orders, manage payments and track preparation."
       />
 
       {/* SUMMARY CARDS */}
-
       <div className="orders-summary-grid">
         <div className="orders-summary-card">
           <div className="summary-card-icon blue">
@@ -955,7 +1053,6 @@ export default function AdminOrdersPage() {
       </div>
 
       {/* ORDERS PANEL */}
-
       <div className="orders-panel">
         <div className="orders-panel-header">
           <div>
@@ -969,52 +1066,57 @@ export default function AdminOrdersPage() {
             disabled={loading}
             className="order-refresh-btn"
           >
-            <RefreshCw
-              size={16}
-              className={loading ? 'spin' : ''}
-            />
-            Refresh
+            <RefreshCw size={15} className={loading ? 'spin' : ''} />
+            <span>Refresh</span>
           </button>
         </div>
 
         {/* SEARCH */}
-
         <div className="orders-toolbar">
           <div className="orders-search">
-            <Search size={18} />
+            <Search size={17} />
 
             <input
               type="search"
-              placeholder="Search order, customer, table or UTR..."
+              placeholder="Search order, customer, table, coupon or UTR..."
               value={search}
-              onChange={event => setSearch(event.target.value)}
+              onChange={(event) => setSearch(event.target.value)}
             />
+
+            {search && (
+              <button
+                type="button"
+                className="clear-orders-search"
+                onClick={() => setSearch('')}
+                aria-label="Clear search"
+              >
+                <X size={14} />
+              </button>
+            )}
           </div>
 
           <span className="orders-auto-refresh">
-            <span />
-            Auto refresh: 15 sec
+            <span className="orders-live-blinker" />
+            <span>Auto refresh: 15 sec</span>
           </span>
         </div>
 
         {/* ALERTS */}
-
         {error && (
-          <div className="orders-alert error">
+          <div className="orders-alert error" role="alert">
             <AlertCircle size={17} />
-            {error}
+            <span>{error}</span>
           </div>
         )}
 
         {success && (
-          <div className="orders-alert success">
+          <div className="orders-alert success" role="status">
             <CheckCircle2 size={17} />
-            {success}
+            <span>{success}</span>
           </div>
         )}
 
         {/* TABLE */}
-
         {loading ? (
           <div className="orders-empty">
             <RefreshCw size={24} className="spin" />
@@ -1032,12 +1134,13 @@ export default function AdminOrdersPage() {
                   <th>Amount</th>
                   <th>Payment status</th>
                   <th>Order status</th>
+                  <th>Cooking details</th>
                   <th>Receipt</th>
                 </tr>
               </thead>
 
               <tbody>
-                {filteredOrders.map(order => {
+                {filteredOrders.map((order) => {
                   const paymentStatus = formatPaymentStatus(
                     order.paymentStatus
                   );
@@ -1046,24 +1149,30 @@ export default function AdminOrdersPage() {
                     order.paymentStatus
                   );
 
+                  const hasCookingDetails =
+                    Boolean(order.cookingInstructions?.trim()) ||
+                    Boolean(order.cookingPreferences?.length);
+
+                  const couponDiscount = getCouponDiscount(order);
+
                   return (
                     <tr key={order._id}>
                       {/* ORDER */}
-
                       <td>
                         <div className="order-primary">
                           <strong>{order.orderNumber}</strong>
 
                           <small>
                             {order.createdAt
-                              ? new Date(order.createdAt).toLocaleString()
+                              ? new Date(order.createdAt).toLocaleString(
+                                  'en-IN'
+                                )
                               : 'Date unavailable'}
                           </small>
                         </div>
                       </td>
 
                       {/* CUSTOMER */}
-
                       <td>
                         <span className="order-customer">
                           {order.customerName || 'Guest'}
@@ -1071,7 +1180,6 @@ export default function AdminOrdersPage() {
                       </td>
 
                       {/* TABLE */}
-
                       <td>
                         <span className="table-number">
                           {order.tableNumber || '-'}
@@ -1079,7 +1187,6 @@ export default function AdminOrdersPage() {
                       </td>
 
                       {/* UTR */}
-
                       <td>
                         <span className="order-utr">
                           {order.utr || 'Not provided'}
@@ -1087,58 +1194,49 @@ export default function AdminOrdersPage() {
                       </td>
 
                       {/* AMOUNT */}
-
                       <td>
                         <strong className="order-amount">
-                          ₹{formatCurrency(order.total)}
+                          {formatPrice(order.total)}
                         </strong>
+
+                        {couponDiscount > 0 && (
+                          <small className="order-discount-label">
+                            Coupon: -{formatPrice(couponDiscount)}
+                          </small>
+                        )}
                       </td>
 
                       {/* PAYMENT */}
-
                       <td>
                         <div className="payment-control">
-                          <span
-                            className={`payment-chip ${paymentValue}`}
-                          >
-                            <span />
+                          <span className={`payment-chip ${paymentValue}`}>
+                            <span className="chip-blinker" />
                             {paymentStatus}
                           </span>
 
                           <select
                             className="payment-select"
                             value={paymentValue}
-                            disabled={
-                              updatingPayment === order._id
-                            }
-                            onChange={event =>
-                              changePaymentStatus(
-                                order,
-                                event.target.value
-                              )
+                            disabled={updatingPayment === order._id}
+                            onChange={(event) =>
+                              changePaymentStatus(order, event.target.value)
                             }
                             aria-label={`Payment status for ${order.orderNumber}`}
                           >
-                            {PAYMENT_STATUSES.map(status => (
-                              <option
-                                key={status}
-                                value={status}
-                              >
+                            {PAYMENT_STATUSES.map((status) => (
+                              <option key={status} value={status}>
                                 {formatPaymentStatus(status)}
                               </option>
                             ))}
                           </select>
 
                           {updatingPayment === order._id && (
-                            <small className="saving-label">
-                              Saving...
-                            </small>
+                            <small className="saving-label">Saving...</small>
                           )}
                         </div>
                       </td>
 
                       {/* ORDER STATUS */}
-
                       <td>
                         <div className="order-status-control">
                           <span className="order-status-label">
@@ -1149,42 +1247,48 @@ export default function AdminOrdersPage() {
                             className="order-status-select"
                             value={order.status}
                             disabled={updating === order._id}
-                            onChange={event =>
-                              changeStatus(
-                                order,
-                                event.target.value
-                              )
+                            onChange={(event) =>
+                              changeStatus(order, event.target.value)
                             }
                             aria-label={`Order status for ${order.orderNumber}`}
                           >
-                            {!ORDER_STATUSES.includes(
-                              order.status
-                            ) && (
+                            {!ORDER_STATUSES.includes(order.status) && (
                               <option value={order.status}>
                                 {order.status}
                               </option>
                             )}
 
-                            {ORDER_STATUSES.map(status => (
-                              <option
-                                key={status}
-                                value={status}
-                              >
+                            {ORDER_STATUSES.map((status) => (
+                              <option key={status} value={status}>
                                 {status}
                               </option>
                             ))}
                           </select>
 
                           {updating === order._id && (
-                            <small className="saving-label">
-                              Saving...
-                            </small>
+                            <small className="saving-label">Saving...</small>
                           )}
                         </div>
                       </td>
 
-                      {/* THERMAL RECEIPT */}
+                      {/* COOKING DETAILS */}
+                      <td>
+                        <button
+                          type="button"
+                          className={`cooking-details-btn ${
+                            hasCookingDetails ? 'has-details' : ''
+                          }`}
+                          onClick={(event) =>
+                            openCookingPopup(order, event.currentTarget)
+                          }
+                          title="View customer cooking instructions"
+                        >
+                          <ChefHat size={15} />
+                          <span>View details</span>
+                        </button>
+                      </td>
 
+                      {/* RECEIPT */}
                       <td>
                         <button
                           type="button"
@@ -1192,7 +1296,7 @@ export default function AdminOrdersPage() {
                           onClick={() => handlePrint(order)}
                           title={`Print receipt for ${order.orderNumber}`}
                         >
-                          <Printer size={16} />
+                          <Printer size={15} />
                           <span>Print</span>
                         </button>
                       </td>
@@ -1201,8 +1305,6 @@ export default function AdminOrdersPage() {
                 })}
               </tbody>
             </table>
-
-            {/* EMPTY STATE */}
 
             {!filteredOrders.length && (
               <div className="orders-empty">
@@ -1219,7 +1321,6 @@ export default function AdminOrdersPage() {
         )}
 
         {/* FOOTER */}
-
         <div className="orders-panel-footer">
           <span>
             Showing {filteredOrders.length} of {orders.length} orders
@@ -1232,22 +1333,149 @@ export default function AdminOrdersPage() {
         </div>
 
         {/* PAYMENT INFORMATION */}
-
         <div className="orders-payment-footnote">
           <AlertCircle size={15} />
-          Only orders marked as Paid are included in verified
-          revenue. UTR submission alone does not confirm receipt
-          of payment.
+
+          <span>
+            Only orders marked as Paid are included in verified revenue. UTR
+            submission alone does not confirm receipt of payment.
+          </span>
         </div>
 
         {failedPayments > 0 && (
-          <div className="orders-payment-footnote">
+          <div className="orders-payment-footnote is-warning">
             <AlertCircle size={15} />
-            {failedPayments} order payment(s) are marked failed
-            or refunded.
+
+            <span>
+              {failedPayments} order payment(s) are marked failed or
+              refunded.
+            </span>
           </div>
         )}
       </div>
+
+      {/* =====================================================
+          SMALL FLOATING COOKING POPUP AT BUTTON POSITION
+      ===================================================== */}
+
+      {selectedCookingOrder && cookingPopupPos && (
+        <section
+          className="cooking-modal"
+          role="dialog"
+          aria-modal="false"
+          aria-labelledby="cooking-modal-heading"
+          style={{
+            top: `${cookingPopupPos.top}px`,
+            left: `${cookingPopupPos.left}px`,
+          }}
+        >
+          <div className="cooking-modal-header">
+            <div className="cooking-modal-title">
+              <div className="cooking-modal-icon">
+                <ChefHat size={17} />
+              </div>
+
+              <div>
+                <h2 id="cooking-modal-heading">Cooking instructions</h2>
+
+                <p>
+                  #{selectedCookingOrder.orderNumber} · Table{' '}
+                  {selectedCookingOrder.tableNumber || '-'}
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              className="cooking-modal-close"
+              onClick={closeCookingPopup}
+              aria-label="Close cooking details"
+            >
+              <X size={16} />
+            </button>
+          </div>
+
+          <div className="cooking-modal-body">
+            <div className="cooking-order-meta">
+              <div>
+                <span>Customer</span>
+                <strong>{selectedCookingOrder.customerName || 'Guest'}</strong>
+              </div>
+
+              <div>
+                <span>Table</span>
+                <strong>{selectedCookingOrder.tableNumber || '-'}</strong>
+              </div>
+            </div>
+
+            <div className="cooking-modal-section">
+              <div className="cooking-section-heading">
+                <ChefHat size={15} />
+                <h3>Preparation preferences</h3>
+              </div>
+
+              {selectedCookingOrder.cookingPreferences?.length ? (
+                <div className="cooking-preference-list">
+                  {selectedCookingOrder.cookingPreferences.map(
+                    (preference, index) => (
+                      <span key={`${preference}-${index}`}>
+                        <CheckCircle2 size={13} />
+                        {getCookingLabel(preference)}
+                      </span>
+                    )
+                  )}
+                </div>
+              ) : (
+                <p className="cooking-no-details">
+                  No special preparation preferences.
+                </p>
+              )}
+            </div>
+
+            <div className="cooking-modal-section">
+              <div className="cooking-section-heading">
+                <FileText size={15} />
+                <h3>Additional instructions</h3>
+              </div>
+
+              {selectedCookingOrder.cookingInstructions?.trim() ? (
+                <div className="cooking-customer-message">
+                  {selectedCookingOrder.cookingInstructions}
+                </div>
+              ) : (
+                <p className="cooking-no-details">
+                  No additional instructions provided.
+                </p>
+              )}
+            </div>
+
+            {getCouponCode(selectedCookingOrder) && (
+              <div className="cooking-coupon-info">
+                <div className="cooking-coupon-icon">
+                  <TicketPercent size={15} />
+                </div>
+
+                <div>
+                  <span>Coupon applied</span>
+                  <strong>{getCouponCode(selectedCookingOrder)}</strong>
+                </div>
+
+                {getCouponDiscount(selectedCookingOrder) > 0 && (
+                  <strong className="cooking-coupon-saving">
+                    {formatPrice(getCouponDiscount(selectedCookingOrder))} saved
+                  </strong>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="cooking-modal-footer">
+            <button type="button" onClick={closeCookingPopup}>
+              Close
+            </button>
+          </div>
+        </section>
+      )}
     </div>
   );
 }
