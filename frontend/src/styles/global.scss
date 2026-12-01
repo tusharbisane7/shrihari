@@ -1,5 +1,4 @@
 @use './variables' as *;
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800;900&family=Manrope:wght@500;600;700;800&display=swap');
 
 $ink: #17251d;
 $green: #244b35;
@@ -9,7 +8,9 @@ $muted: #728078;
 $line: #e8ede9;
 $canvas: #f5f7f5;
 
-* {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
   -webkit-tap-highlight-color: transparent;
 }
@@ -19,6 +20,7 @@ body {
   background: $canvas;
   color: $ink;
   font-family: 'Inter', 'DM Sans', sans-serif;
+  overflow-x: clip;
 }
 
 h1,
@@ -50,6 +52,7 @@ textarea {
   font-weight: 900;
   font-size: 16px;
   color: #161616;
+  min-width: 0;
 }
 
 .brand b {
@@ -65,6 +68,7 @@ textarea {
   height: 30px;
   display: grid;
   place-items: center;
+  flex-shrink: 0;
 }
 
 .brand-link {
@@ -76,6 +80,7 @@ textarea {
   border: 1px solid #e5e7eb;
   color: #161616;
   box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+  min-width: 0;
 }
 
 .customer-shell {
@@ -83,7 +88,6 @@ textarea {
   min-height: 100vh;
   padding-bottom: 72px;
   background: #f8f9fb;
-  overflow-x: hidden;
 }
 
 .customer-header {
@@ -95,6 +99,7 @@ textarea {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 10px;
   background: #ffffff;
   border-bottom: 1px solid #eceef2;
   box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
@@ -109,6 +114,8 @@ textarea {
   font-weight: 800;
   letter-spacing: 0.5px;
   color: #78350f;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .table-pill b {
@@ -118,6 +125,7 @@ textarea {
 /* Full-bleed on /menu and /login so hero touches both edges cleanly */
 .customer-main {
   width: 100%;
+  min-width: 0;
   padding: 0 16px;
 }
 
@@ -137,7 +145,7 @@ textarea {
   border-top: 1px solid #eceef2;
   box-shadow: 0 -4px 18px rgba(0, 0, 0, 0.05);
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   padding: 6px 0 env(safe-area-inset-bottom, 6px);
   z-index: 50;
 }
@@ -212,6 +220,7 @@ textarea {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 10px;
   border-bottom: 1px solid $line;
   padding: 12px 0;
   font-size: 14px;
@@ -309,6 +318,7 @@ textarea {
 
 .history-card > div {
   flex: 1;
+  min-width: 0;
   display: grid;
   gap: 5px;
 }
@@ -333,6 +343,7 @@ textarea {
 .order-status-banner div {
   display: grid;
   gap: 4px;
+  min-width: 0;
 }
 
 .order-status-banner small {
@@ -358,11 +369,13 @@ textarea {
   border-radius: 50%;
   border: 2px solid currentColor;
   margin-top: 3px;
+  flex-shrink: 0;
 }
 
 .timeline-step div {
   display: grid;
   gap: 4px;
+  min-width: 0;
 }
 
 .timeline-step small {
@@ -397,7 +410,7 @@ textarea {
 }
 
 /* =========================================================
-   ADMIN SHELL & DASHBOARD (100% PRESERVED)
+   ADMIN SHELL & DASHBOARD
 ========================================================= */
 
 .admin-shell {
@@ -466,11 +479,13 @@ textarea {
   display: grid;
   place-items: center;
   font-size: 11px;
+  flex-shrink: 0;
 }
 
 .side-footer div {
   display: grid;
   gap: 3px;
+  min-width: 0;
 }
 
 .side-footer b {
@@ -494,6 +509,7 @@ textarea {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 12px;
   padding: 0 28px;
   color: #718078;
   font-size: 13px;
@@ -503,11 +519,14 @@ textarea {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
 }
 
 .live-indicator {
   color: #4f815d;
   font-size: 11px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .admin-content {
@@ -560,10 +579,12 @@ textarea {
   margin: 0;
   max-width: 320px;
   flex: 1;
+  min-width: 0;
 }
 
 .admin-toolbar .primary-btn {
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .admin-menu-list {
@@ -583,12 +604,14 @@ textarea {
   height: 48px;
   object-fit: cover;
   border-radius: 9px;
+  flex-shrink: 0;
 }
 
 .admin-item-main {
   display: grid;
   gap: 5px;
   flex: 1;
+  min-width: 0;
 }
 
 .admin-item-main small {
@@ -599,6 +622,7 @@ textarea {
 .price-label {
   font-size: 12px;
   color: #637269;
+  white-space: nowrap;
 }
 
 .icon-button {
@@ -607,10 +631,11 @@ textarea {
   color: #9b5555;
   border-radius: 8px;
   padding: 8px;
+  flex-shrink: 0;
 }
 
 .table-wrap {
-  overflow: auto;
+  overflow-x: auto;
 }
 
 table {
@@ -643,7 +668,7 @@ td select {
   display: grid;
   grid-template-columns: repeat(4, minmax(200px, 1fr));
   gap: 12px;
-  overflow: auto;
+  overflow-x: auto;
 }
 
 .kanban-col {
@@ -686,7 +711,7 @@ td select {
 
 .report-cards {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
 }
 
@@ -710,7 +735,7 @@ td select {
 
 .table-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
   margin-top: 20px;
 }
@@ -722,6 +747,7 @@ td select {
   text-align: center;
   display: grid;
   gap: 8px;
+  min-width: 0;
 }
 
 .qr-tile {
@@ -759,7 +785,7 @@ td select {
   }
 
   .table-grid {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
@@ -805,7 +831,7 @@ td select {
   }
 
   .table-grid {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .report-cards {
@@ -842,6 +868,6 @@ td select {
   }
 
   .stats-grid {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
