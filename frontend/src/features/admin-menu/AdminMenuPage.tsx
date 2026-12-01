@@ -14,6 +14,7 @@ import {
   Utensils,
   CheckCircle2,
   AlertCircle,
+  ChefHat,
 } from 'lucide-react';
 
 import SectionTitle from '../../components/SectionTitle';
@@ -21,6 +22,16 @@ import { api } from '../../services/api';
 import type { MenuItem, DiscountType } from '../../services/menu';
 
 import './AdminMenu.scss';
+
+// =====================================================
+// PREPARATION TIME OPTIONS
+// =====================================================
+
+const PREPARATION_TIMES = [2, 5, 10, 15, 20] as const;
+
+// =====================================================
+// TYPES
+// =====================================================
 
 type MenuForm = {
   name: string;
@@ -48,6 +59,10 @@ const emptyForm: MenuForm = {
   available: true,
 };
 
+// =====================================================
+// COMPONENT
+// =====================================================
+
 export default function AdminMenuPage() {
   const [items, setItems] = useState<MenuItem[]>([]);
   const [search, setSearch] = useState('');
@@ -66,9 +81,9 @@ export default function AdminMenuPage() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
-  // ==========================================
+  // ===================================================
   // LOAD MENU
-  // ==========================================
+  // ===================================================
 
   const loadMenu = async (showRefresh = false) => {
     try {
@@ -94,12 +109,12 @@ export default function AdminMenuPage() {
   };
 
   useEffect(() => {
-    loadMenu();
+    void loadMenu();
   }, []);
 
-  // ==========================================
+  // ===================================================
   // FORM HELPERS
-  // ==========================================
+  // ===================================================
 
   const updateField = (
     field: keyof MenuForm,
@@ -131,6 +146,8 @@ export default function AdminMenuPage() {
   const openEditForm = (item: MenuItem) => {
     setEditingId(item._id);
 
+    const existingPrepTime = Number(item.prepMinutes ?? 10);
+
     setForm({
       name: item.name,
       category: item.category,
@@ -150,7 +167,14 @@ export default function AdminMenuPage() {
         item.discountValue ?? item.discount ?? 0
       ),
 
-      prepMinutes: String(item.prepMinutes || 10),
+      prepMinutes: String(
+        PREPARATION_TIMES.includes(
+          existingPrepTime as (typeof PREPARATION_TIMES)[number]
+        )
+          ? existingPrepTime
+          : 10
+      ),
+
       available: item.available,
     });
 
@@ -159,11 +183,13 @@ export default function AdminMenuPage() {
     setShowForm(true);
   };
 
-  // ==========================================
+  // ===================================================
   // SAVE MENU ITEM
-  // ==========================================
+  // ===================================================
 
-  const saveMenuItem = async (event: FormEvent<HTMLFormElement>) => {
+  const saveMenuItem = async (
+    event: FormEvent<HTMLFormElement>
+  ) => {
     event.preventDefault();
 
     if (!form.name.trim() || !form.category.trim()) {
@@ -179,7 +205,7 @@ export default function AdminMenuPage() {
         : Number(form.halfPrice);
 
     const discountValue = Number(form.discountValue || 0);
-    const prepMinutes = Number(form.prepMinutes || 10);
+    const prepMinutes = Number(form.prepMinutes);
 
     if (!Number.isFinite(fullPrice) || fullPrice < 0) {
       setError('Enter a valid full price.');
@@ -216,11 +242,13 @@ export default function AdminMenuPage() {
     }
 
     if (
-      !Number.isFinite(prepMinutes) ||
-      prepMinutes < 0 ||
-      !Number.isInteger(prepMinutes)
+      !PREPARATION_TIMES.includes(
+        prepMinutes as (typeof PREPARATION_TIMES)[number]
+      )
     ) {
-      setError('Preparation time must be a valid whole number.');
+      setError(
+        'Select a preparation time of 2, 5, 10, 15 or 20 minutes.'
+      );
       return;
     }
 
@@ -272,9 +300,9 @@ export default function AdminMenuPage() {
     }
   };
 
-  // ==========================================
+  // ===================================================
   // DELETE MENU ITEM
-  // ==========================================
+  // ===================================================
 
   const deleteMenuItem = async (id: string) => {
     const confirmed = window.confirm(
@@ -306,9 +334,9 @@ export default function AdminMenuPage() {
     }
   };
 
-  // ==========================================
+  // ===================================================
   // TOGGLE AVAILABILITY
-  // ==========================================
+  // ===================================================
 
   const toggleAvailability = async (item: MenuItem) => {
     try {
@@ -336,16 +364,18 @@ export default function AdminMenuPage() {
       );
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : 'Unable to update availability'
+        err instanceof Error
+          ? err.message
+          : 'Unable to update availability'
       );
     } finally {
       setUpdatingId(null);
     }
   };
 
-  // ==========================================
+  // ===================================================
   // FILTERING AND COUNTS
-  // ==========================================
+  // ===================================================
 
   const filteredItems = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -377,16 +407,16 @@ export default function AdminMenuPage() {
       : `${value}% OFF`;
   };
 
-  // ==========================================
+  // ===================================================
   // RENDER
-  // ==========================================
+  // ===================================================
 
   return (
     <>
       <SectionTitle
         eyebrow="CATALOG MANAGEMENT"
         title="Menu management"
-        description="Manage your food catalog, portion prices, discounts and availability."
+        description="Manage your food catalog, portion prices, discounts, preparation times and availability."
       />
 
       <div className="menu-admin">
@@ -570,6 +600,8 @@ export default function AdminMenuPage() {
               </button>
             </div>
 
+            {/* FOOD INFORMATION */}
+
             <div className="menu-editor-section">
               <div className="menu-section-heading">
                 <span>01</span>
@@ -652,6 +684,8 @@ export default function AdminMenuPage() {
               </div>
             </div>
 
+            {/* PRICING */}
+
             <div className="menu-editor-section">
               <div className="menu-section-heading">
                 <span>02</span>
@@ -729,28 +763,43 @@ export default function AdminMenuPage() {
               </div>
             </div>
 
+            {/* PREPARATION AND AVAILABILITY */}
+
             <div className="menu-editor-section">
               <div className="menu-section-heading">
                 <span>03</span>
                 <div>
                   <h3>Preparation and availability</h3>
-                  <p>Control preparation time and ordering status.</p>
+                  <p>Set how long your kitchen needs to prepare this food.</p>
                 </div>
               </div>
 
               <div className="menu-editor-grid">
 
-                <label>
-                  Preparation time (minutes)
-                  <input
-                    type="number"
-                    min="0"
-                    step="1"
+                <label className="menu-preparation-field">
+                  <span className="menu-preparation-label">
+                    <ChefHat size={16} />
+                    Preparation time
+                  </span>
+
+                  <select
                     value={form.prepMinutes}
                     onChange={(e) =>
                       updateField('prepMinutes', e.target.value)
                     }
-                  />
+                    required
+                  >
+                    {PREPARATION_TIMES.map((minutes) => (
+                      <option key={minutes} value={String(minutes)}>
+                        {minutes} minutes
+                      </option>
+                    ))}
+                  </select>
+
+                  <small>
+                    This time will be used to calculate the customer's
+                    estimated ready time.
+                  </small>
                 </label>
 
                 <label className="menu-availability">
@@ -775,6 +824,8 @@ export default function AdminMenuPage() {
 
               </div>
             </div>
+
+            {/* FORM ACTIONS */}
 
             <div className="menu-editor-actions">
 
@@ -913,7 +964,12 @@ export default function AdminMenuPage() {
 
                       <span className="menu-food-time">
                         <Clock3 size={13} />
-                        {item.prepMinutes} min
+                        {PREPARATION_TIMES.includes(
+                          Number(item.prepMinutes) as
+                            (typeof PREPARATION_TIMES)[number]
+                        )
+                          ? `${item.prepMinutes} min`
+                          : '10 min'}
                       </span>
                     </div>
 

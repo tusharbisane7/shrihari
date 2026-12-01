@@ -5,6 +5,10 @@ import {
   type InferSchemaType,
 } from 'mongoose';
 
+// =====================================================
+// PAYMENT STATUSES
+// =====================================================
+
 export const PAYMENT_STATUSES = [
   'pending',
   'verification',
@@ -14,7 +18,12 @@ export const PAYMENT_STATUSES = [
   'refunded',
 ] as const;
 
-export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
+export type PaymentStatus =
+  (typeof PAYMENT_STATUSES)[number];
+
+// =====================================================
+// COOKING PREFERENCES
+// =====================================================
 
 export const COOKING_PREFERENCES = [
   'regular',
@@ -27,12 +36,17 @@ export const COOKING_PREFERENCES = [
 export type CookingPreference =
   (typeof COOKING_PREFERENCES)[number];
 
+// =====================================================
+// COUPON TYPES
+// =====================================================
+
 export const COUPON_TYPES = [
   'percentage',
   'flat',
 ] as const;
 
-export type CouponType = (typeof COUPON_TYPES)[number];
+export type CouponType =
+  (typeof COUPON_TYPES)[number];
 
 // =====================================================
 // ORDER ITEM SCHEMA
@@ -43,6 +57,7 @@ const orderItemSchema = new Schema(
     menuItem: {
       type: Schema.Types.ObjectId,
       ref: 'MenuItem',
+      default: null,
     },
 
     name: {
@@ -53,6 +68,7 @@ const orderItemSchema = new Schema(
 
     size: {
       type: String,
+      enum: ['half', 'full'],
       default: 'full',
       trim: true,
     },
@@ -61,6 +77,11 @@ const orderItemSchema = new Schema(
       type: Number,
       required: true,
       min: 1,
+      max: 99,
+      validate: {
+        validator: Number.isInteger,
+        message: 'Quantity must be a whole number.',
+      },
     },
 
     unitPrice: {
@@ -69,6 +90,7 @@ const orderItemSchema = new Schema(
       min: 0,
     },
 
+    // Per-unit discount amount.
     discount: {
       type: Number,
       default: 0,
@@ -78,6 +100,7 @@ const orderItemSchema = new Schema(
     image: {
       type: String,
       default: '',
+      trim: true,
     },
 
     prepMinutes: {
@@ -86,7 +109,9 @@ const orderItemSchema = new Schema(
       min: 0,
     },
   },
-  { _id: false }
+  {
+    _id: false,
+  }
 );
 
 // =====================================================
@@ -104,20 +129,24 @@ const orderStatusHistorySchema = new Schema(
     at: {
       type: Date,
       default: Date.now,
+      required: true,
     },
 
     note: {
       type: String,
       default: '',
       trim: true,
+      maxlength: 300,
     },
   },
-  { _id: false }
+  {
+    _id: false,
+  }
 );
 
 // =====================================================
 // COUPON SNAPSHOT SCHEMA
-// Saves coupon details at the time of ordering.
+// Stores coupon details at order creation time.
 // =====================================================
 
 const orderCouponSchema = new Schema(
@@ -146,7 +175,9 @@ const orderCouponSchema = new Schema(
       default: 0,
     },
   },
-  { _id: false }
+  {
+    _id: false,
+  }
 );
 
 // =====================================================
@@ -155,9 +186,14 @@ const orderCouponSchema = new Schema(
 
 const orderSchema = new Schema(
   {
+    // -----------------------------------------------
+    // INVOICE AND ORDER IDENTIFICATION
+    // -----------------------------------------------
+
     invoiceNo: {
       type: String,
       trim: true,
+      default: undefined,
     },
 
     orderNumber: {
@@ -165,23 +201,34 @@ const orderSchema = new Schema(
       required: true,
       unique: true,
       trim: true,
+      index: true,
     },
+
+    // -----------------------------------------------
+    // CUSTOMER INFORMATION
+    // -----------------------------------------------
 
     customerName: {
       type: String,
       required: true,
       trim: true,
+      maxlength: 40,
     },
 
     tableNumber: {
       type: String,
       required: true,
       trim: true,
+      maxlength: 20,
     },
+
+    // Links every order placed in the same
+    // five-hour customer session.
 
     sessionId: {
       type: String,
       required: true,
+      trim: true,
       index: true,
     },
 
@@ -193,8 +240,13 @@ const orderSchema = new Schema(
       type: [orderItemSchema],
       required: true,
       validate: {
-        validator: (items: unknown[]) => items.length > 0,
-        message: 'An order must contain at least one item.',
+        validator: (items: unknown[]) =>
+          Array.isArray(items) &&
+          items.length > 0 &&
+          items.length <= 50,
+
+        message:
+          'An order must contain between 1 and 50 items.',
       },
     },
 
@@ -209,12 +261,18 @@ const orderSchema = new Schema(
           enum: COOKING_PREFERENCES,
         },
       ],
+
       default: [],
+
       validate: {
         validator: (preferences: string[]) =>
-          preferences.length <= COOKING_PREFERENCES.length &&
-          new Set(preferences).size === preferences.length,
-        message: 'Invalid or duplicate cooking preferences.',
+          preferences.length <=
+            COOKING_PREFERENCES.length &&
+          new Set(preferences).size ===
+            preferences.length,
+
+        message:
+          'Invalid or duplicate cooking preferences.',
       },
     },
 
@@ -232,7 +290,7 @@ const orderSchema = new Schema(
     // PRICE BREAKDOWN
     // -----------------------------------------------
 
-    // Item total before item-level discounts.
+    // Original item total before menu discounts.
     subtotal: {
       type: Number,
       required: true,
@@ -246,20 +304,21 @@ const orderSchema = new Schema(
       min: 0,
     },
 
-    // Coupon information saved with this order.
+    // Coupon information stored permanently
+    // with the order.
     coupon: {
       type: orderCouponSchema,
       default: null,
     },
 
-    // Actual amount deducted by coupon.
+    // Actual coupon discount amount.
     couponDiscount: {
       type: Number,
       default: 0,
       min: 0,
     },
 
-    // Final amount payable after all discounts.
+    // Final payable amount after all discounts.
     total: {
       type: Number,
       required: true,
@@ -267,13 +326,14 @@ const orderSchema = new Schema(
     },
 
     // -----------------------------------------------
-    // PAYMENT
+    // PAYMENT INFORMATION
     // -----------------------------------------------
 
     utr: {
       type: String,
       trim: true,
       default: '',
+      maxlength: 50,
     },
 
     paymentStatus: {
@@ -282,6 +342,7 @@ const orderSchema = new Schema(
       default: 'pending',
       lowercase: true,
       trim: true,
+      index: true,
     },
 
     // -----------------------------------------------
@@ -301,7 +362,7 @@ const orderSchema = new Schema(
     },
 
     // -----------------------------------------------
-    // PREPARATION AND DELIVERY ESTIMATES
+    // PREPARATION ESTIMATES
     // -----------------------------------------------
 
     estimatedMinutes: {
@@ -315,13 +376,23 @@ const orderSchema = new Schema(
       default: null,
     },
 
+    // -----------------------------------------------
+    // CUSTOMER SESSION EXPIRATION
+    // -----------------------------------------------
+
+    // Snapshot of session expiration at order time.
+    // Historical orders remain available after
+    // their customer session expires.
+
     sessionExpiresAt: {
       type: Date,
       default: null,
+      index: true,
     },
   },
   {
     timestamps: true,
+    versionKey: false,
   }
 );
 
@@ -329,26 +400,52 @@ const orderSchema = new Schema(
 // INDEXES
 // =====================================================
 
+// Customer order history.
 orderSchema.index({
   sessionId: 1,
   createdAt: -1,
 });
 
+// Admin order listing.
+orderSchema.index({
+  createdAt: -1,
+});
+
+// Admin filtering by payment and order status.
+orderSchema.index({
+  paymentStatus: 1,
+  status: 1,
+  createdAt: -1,
+});
+
+// Unique invoice number.
+// Allows multiple orders without an invoice number.
+
 orderSchema.index(
-  { invoiceNo: 1 },
+  {
+    invoiceNo: 1,
+  },
   {
     unique: true,
+
     partialFilterExpression: {
-      invoiceNo: { $type: 'string' },
+      invoiceNo: {
+        $type: 'string',
+      },
     },
   }
 );
 
 // =====================================================
-// TYPES AND EXPORT
+// TYPES
 // =====================================================
 
-export type OrderData = InferSchemaType<typeof orderSchema>;
+export type OrderData =
+  InferSchemaType<typeof orderSchema>;
+
+// =====================================================
+// MODEL EXPORT
+// =====================================================
 
 const Order = model('Order', orderSchema);
 

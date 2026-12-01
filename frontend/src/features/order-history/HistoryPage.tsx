@@ -1,3 +1,4 @@
+
 import { useCallback, useEffect, useState } from 'react';
 import {
   Clock3,
@@ -133,7 +134,11 @@ function getPaymentStatus(status?: string): string {
     return 'Received';
   }
 
-  if (['failed', 'refunded'].includes(normalized)) {
+  if (normalized === 'refunded') {
+    return 'Refunded';
+  }
+
+  if (normalized === 'failed') {
     return 'Failed';
   }
 
@@ -199,6 +204,44 @@ function getStepHistory(
 }
 
 // =====================================================
+// PREPARATION TIMER HELPERS
+// =====================================================
+
+function formatCountdown(totalSeconds: number): string {
+  const seconds = Math.max(0, Math.floor(totalSeconds));
+
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  const remainingSeconds = seconds % 60;
+
+  if (hours > 0) {
+    return [
+      String(hours).padStart(2, '0'),
+      String(minutes).padStart(2, '0'),
+      String(remainingSeconds).padStart(2, '0'),
+    ].join(':');
+  }
+
+  return [
+    String(minutes).padStart(2, '0'),
+    String(remainingSeconds).padStart(2, '0'),
+  ].join(':');
+}
+
+function formatDelay(totalSeconds: number): string {
+  const seconds = Math.max(0, Math.floor(totalSeconds));
+
+  const minutes = Math.floor(seconds / 60);
+  const remainingSeconds = seconds % 60;
+
+  if (minutes === 0) {
+    return `${remainingSeconds} seconds`;
+  }
+
+  return `${minutes}m ${remainingSeconds}s`;
+}
+
+// =====================================================
 // COMPONENT
 // =====================================================
 
@@ -216,9 +259,25 @@ export default function HistoryPage() {
   const [trackingError, setTrackingError] = useState('');
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
 
+  // Local clock updates every second for the countdown.
+  const [clockNow, setClockNow] = useState(Date.now());
+
   const session = getSession();
+
   const tableLabel =
     session?.table || localStorage.getItem('qrTable') || '2';
+
+  // ===================================================
+  // LIVE COUNTDOWN CLOCK
+  // ===================================================
+
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      setClockNow(Date.now());
+    }, 1000);
+
+    return () => window.clearInterval(interval);
+  }, []);
 
   // ===================================================
   // LOAD CUSTOMER ORDER HISTORY
@@ -434,13 +493,45 @@ export default function HistoryPage() {
     estimatedTime !== null &&
     !Number.isNaN(estimatedTime.getTime());
 
-  const isCompleted = ['completed', 'delivered'].includes(
-    normalizeStatus(selectedOrder?.status)
+  const remainingSeconds = isValidEstimate
+    ? Math.ceil((estimatedTime!.getTime() - clockNow) / 1000)
+    : null;
+
+  const normalizedOrderStatus = normalizeStatus(
+    selectedOrder?.status
   );
+
+  const isCompleted = [
+    'completed',
+    'delivered',
+  ].includes(normalizedOrderStatus);
+
+  const isReady = [
+    'ready',
+    'ready for pickup',
+    'ready for serving',
+  ].includes(normalizedOrderStatus);
+
+  const isCancelled =
+    normalizedOrderStatus.includes('cancel') ||
+    normalizedOrderStatus.includes('reject');
+
+  const isPreparationActive =
+    isValidEstimate &&
+    !isCompleted &&
+    !isReady &&
+    !isCancelled;
+
+  const isDelayed =
+    isPreparationActive &&
+    remainingSeconds !== null &&
+    remainingSeconds <= 0;
 
   const paymentStatus = selectedOrder
     ? getPaymentStatus(selectedOrder.paymentStatus)
     : 'Pending';
+
+  const paymentReceived = paymentStatus === 'Received';
 
   const hasValidImage = (img?: string) =>
     Boolean(img && img.trim() && !img.includes('placehold.co'));
@@ -455,6 +546,7 @@ export default function HistoryPage() {
         <span className="sh-history-eyebrow">
           SHRI HARI · TABLE {tableLabel}
         </span>
+
         <SectionTitle
           title="Your orders"
           description="Live kitchen updates & order history."
@@ -465,8 +557,10 @@ export default function HistoryPage() {
       <div className="sh-sync-bar">
         <div className="sh-sync-left">
           <span className="sh-pulse-dot" />
+
           <div>
             <strong>LIVE KITCHEN SYNC</strong>
+
             <small>
               {lastUpdated
                 ? `Updated ${lastUpdated.toLocaleTimeString([], {
@@ -489,6 +583,7 @@ export default function HistoryPage() {
             size={14}
             className={refreshing ? 'sh-spin' : ''}
           />
+
           {refreshing ? 'Syncing...' : 'Refresh'}
         </button>
       </div>
@@ -505,9 +600,11 @@ export default function HistoryPage() {
           {orders.map((order, idx) => {
             const identifier = getOrderId(order);
             const orderPayment = getPaymentStatus(order.paymentStatus);
-            const done = ['completed', 'delivered'].includes(
-              normalizeStatus(order.status)
-            );
+
+            const done = [
+              'completed',
+              'delivered',
+            ].includes(normalizeStatus(order.status));
 
             return (
               <div
@@ -524,17 +621,22 @@ export default function HistoryPage() {
                   }
                 }}
               >
-                {/* TOP ROW: Order ID + Status Pill */}
+                {/* TOP ROW */}
                 <div className="sh-card-top">
                   <div className="sh-card-id-group">
                     <div className="sh-receipt-icon">
                       <ReceiptText size={17} />
                     </div>
+
                     <div>
-                      <span className="sh-micro-label">ORDER NUMBER</span>
+                      <span className="sh-micro-label">
+                        ORDER NUMBER
+                      </span>
+
                       <strong className="sh-order-num">
                         {order.orderNumber || identifier}
                       </strong>
+
                       <small className="sh-order-date">
                         {formatDate(order.createdAt || order.date)}
                       </small>
@@ -551,16 +653,17 @@ export default function HistoryPage() {
                   </span>
                 </div>
 
-                {/* MIDDLE ROW: Dish Chips */}
+                {/* FOOD ITEMS */}
                 <div className="sh-dish-chips">
                   {order.items?.map((item, i) => (
                     <span className="sh-dish-chip" key={i}>
-                      <b>{getItemQuantity(item)}×</b> {getItemName(item)}
+                      <b>{getItemQuantity(item)}×</b>{' '}
+                      {getItemName(item)}
                     </span>
                   ))}
                 </div>
 
-                {/* BOTTOM ROW: Table + Payment + Price & Track CTA */}
+                {/* BOTTOM ROW */}
                 <div className="sh-card-bottom">
                   <div className="sh-meta-badges">
                     <span className="sh-table-tag">
@@ -579,6 +682,7 @@ export default function HistoryPage() {
                     <strong className="sh-order-total">
                       ₹{Number(order.total || 0).toFixed(2)}
                     </strong>
+
                     <span className="sh-track-cta">
                       Track
                       <ArrowRight size={14} strokeWidth={2.6} />
@@ -616,10 +720,13 @@ export default function HistoryPage() {
       )}
 
       {/* =================================================
-          LIVE TRACKING MODAL SHEET
+          LIVE TRACKING MODAL
       ================================================= */}
       {selectedOrder && (
-        <div className="sh-modal-backdrop" onClick={closeTracking}>
+        <div
+          className="sh-modal-backdrop"
+          onClick={closeTracking}
+        >
           <section
             className="sh-modal-sheet"
             role="dialog"
@@ -627,7 +734,7 @@ export default function HistoryPage() {
             aria-labelledby="sh-modal-title"
             onClick={(event) => event.stopPropagation()}
           >
-            {/* GOLDEN-AMBER MODAL HEADER */}
+            {/* MODAL HEADER */}
             <div className="sh-modal-header">
               <div className="sh-modal-title-group">
                 <div className="sh-modal-badge">
@@ -635,10 +742,14 @@ export default function HistoryPage() {
                 </div>
 
                 <div>
-                  <span className="sh-modal-kicker">ORDER TRACKING</span>
+                  <span className="sh-modal-kicker">
+                    ORDER TRACKING
+                  </span>
+
                   <h2 id="sh-modal-title">
                     {selectedOrder.orderNumber}
                   </h2>
+
                   <p>Table {selectedOrder.tableNumber}</p>
                 </div>
               </div>
@@ -657,8 +768,11 @@ export default function HistoryPage() {
             <div className="sh-modal-sync-strip">
               <div className="sh-sync-status">
                 <span className="sh-pulse-dot" />
+
                 <strong>
-                  {loadingOrder ? 'SYNCING ORDER...' : 'LIVE ORDER TRACKING'}
+                  {loadingOrder
+                    ? 'SYNCING ORDER...'
+                    : 'LIVE ORDER TRACKING'}
                 </strong>
               </div>
 
@@ -670,36 +784,95 @@ export default function HistoryPage() {
             </div>
 
             {trackingError && (
-              <div className="sh-error-alert in-modal">{trackingError}</div>
+              <div className="sh-error-alert in-modal">
+                {trackingError}
+              </div>
             )}
 
             {/* SCROLLABLE BODY */}
             <div className="sh-modal-body">
-              {/* DARK ESPRESSO ETA CARD */}
-              <div className="sh-eta-banner">
+
+              {/* =========================================
+                  PREPARATION TIMER / ETA CARD
+              ========================================= */}
+              <div
+                className={`sh-eta-banner ${
+                  isDelayed ? 'is-delayed' : ''
+                }`}
+              >
                 <div className="sh-eta-bolt">
-                  <Zap size={20} />
+                  {isCompleted ? (
+                    <CheckCircle2 size={20} />
+                  ) : isReady ? (
+                    <PackageCheck size={20} />
+                  ) : isCancelled ? (
+                    <X size={20} />
+                  ) : (
+                    <Zap size={20} />
+                  )}
                 </div>
 
                 <div className="sh-eta-copy">
-                  <small>ESTIMATED READY TIME</small>
+                  <small>
+                    {isCompleted
+                      ? 'ORDER COMPLETED'
+                      : isReady
+                        ? 'FOOD READY'
+                        : isCancelled
+                          ? 'ORDER CANCELLED'
+                          : 'FOOD PREPARATION TIMER'}
+                  </small>
+
                   <strong>
                     {isCompleted
-                      ? 'Order completed'
-                      : isValidEstimate
-                        ? estimatedTime!.toLocaleTimeString([], {
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })
-                        : `${selectedOrder.estimatedMinutes || 15} minutes`}
+                      ? 'Enjoy your meal!'
+                      : isReady
+                        ? 'Your food is ready!'
+                        : isCancelled
+                          ? 'Order cancelled'
+                          : isDelayed
+                            ? 'Taking longer than expected'
+                            : isValidEstimate
+                              ? formatCountdown(remainingSeconds || 0)
+                              : `${selectedOrder.estimatedMinutes || 15} minutes`}
                   </strong>
+
                   <p>
                     {isCompleted
                       ? 'Thank you for dining with Shri Hari!'
-                      : isValidEstimate
-                        ? `Estimated at ${estimatedTime!.toLocaleString()}`
-                        : 'Prepared fresh on order'}
+                      : isReady
+                        ? 'Your food is ready to be served. Enjoy!'
+                        : isCancelled
+                          ? 'Please contact restaurant staff if you need assistance.'
+                          : isDelayed
+                            ? `Estimated ready time was ${formatTime(
+                                estimatedTime?.toISOString()
+                              )}. Delayed by ${formatDelay(
+                                Math.abs(remainingSeconds || 0)
+                              )}.`
+                            : isValidEstimate
+                              ? `Expected ready at ${formatTime(
+                                  estimatedTime?.toISOString()
+                                )}`
+                              : 'Prepared fresh on order'}
                   </p>
+
+                  {!isCompleted &&
+                    !isReady &&
+                    !isCancelled &&
+                    isValidEstimate && (
+                      <p>
+                        <Clock3
+                          size={12}
+                          style={{
+                            display: 'inline',
+                            verticalAlign: 'middle',
+                            marginRight: 5,
+                          }}
+                        />
+                        Timer started when you placed your order.
+                      </p>
+                    )}
                 </div>
               </div>
 
@@ -722,7 +895,10 @@ export default function HistoryPage() {
               <div className="sh-section-card">
                 <div className="sh-section-head">
                   <div>
-                    <span className="sh-micro-label">YOUR ORDER</span>
+                    <span className="sh-micro-label">
+                      YOUR ORDER
+                    </span>
+
                     <h3>Order progress</h3>
                   </div>
 
@@ -736,6 +912,7 @@ export default function HistoryPage() {
                 <div className="sh-steps-list">
                   {STATUS_STEPS.map((step, index) => {
                     const Icon = step.icon;
+
                     const historyEntry = getStepHistory(
                       selectedOrder,
                       step.aliases
@@ -744,6 +921,7 @@ export default function HistoryPage() {
                     const isDone =
                       currentStatusIndex >= index &&
                       currentStatusIndex !== -1;
+
                     const isCurrent = currentStatusIndex === index;
 
                     return (
@@ -761,7 +939,9 @@ export default function HistoryPage() {
                           {index !== STATUS_STEPS.length - 1 && (
                             <span
                               className={`sh-step-line ${
-                                currentStatusIndex > index ? 'filled' : ''
+                                currentStatusIndex > index
+                                  ? 'filled'
+                                  : ''
                               }`}
                             />
                           )}
@@ -772,7 +952,9 @@ export default function HistoryPage() {
                             <strong>{step.title}</strong>
 
                             {isCurrent && (
-                              <span className="sh-now-badge">NOW</span>
+                              <span className="sh-now-badge">
+                                NOW
+                              </span>
                             )}
 
                             {historyEntry && (
@@ -793,6 +975,7 @@ export default function HistoryPage() {
                   {currentStatusIndex === -1 && (
                     <div className="sh-custom-status">
                       <Radio size={18} />
+
                       <div>
                         <strong>{selectedOrder.status}</strong>
                         <p>Your order status has been updated.</p>
@@ -802,11 +985,14 @@ export default function HistoryPage() {
                 </div>
               </div>
 
-              {/* ORDER ITEMS BREAKDOWN */}
+              {/* ORDER ITEMS */}
               <div className="sh-section-card">
                 <div className="sh-section-head">
                   <div>
-                    <span className="sh-micro-label">YOUR PURCHASE</span>
+                    <span className="sh-micro-label">
+                      YOUR PURCHASE
+                    </span>
+
                     <h3>Order summary</h3>
                   </div>
 
@@ -831,6 +1017,7 @@ export default function HistoryPage() {
 
                       <div className="sh-receipt-item-info">
                         <strong>{item.name}</strong>
+
                         <small>
                           {item.size || 'Full'} · Qty{' '}
                           {getItemQuantity(item)}
@@ -840,7 +1027,8 @@ export default function HistoryPage() {
                       <b>
                         ₹
                         {(
-                          getItemPrice(item) * getItemQuantity(item)
+                          getItemPrice(item) *
+                          getItemQuantity(item)
                         ).toFixed(2)}
                       </b>
                     </div>
@@ -848,7 +1036,10 @@ export default function HistoryPage() {
                 </div>
 
                 <div className="sh-receipt-total">
-                  <span>Total paid</span>
+                  <span>
+                    {paymentReceived ? 'Total paid' : 'Order total'}
+                  </span>
+
                   <strong>
                     ₹{Number(selectedOrder.total || 0).toFixed(2)}
                   </strong>

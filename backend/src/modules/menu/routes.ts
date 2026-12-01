@@ -8,6 +8,18 @@ import { requireAdmin } from '../../middleware/adminAuth.js';
 const router = Router();
 
 // =====================================================
+// FOOD PREPARATION TIME OPTIONS
+// =====================================================
+
+export const PREPARATION_TIME_OPTIONS = [
+  2,
+  5,
+  10,
+  15,
+  20,
+] as const;
+
+// =====================================================
 // NORMALIZE MENU DATA
 // =====================================================
 
@@ -21,8 +33,11 @@ function normalizeMenuData(body: any) {
 
   return {
     name: String(body.name || '').trim(),
+
     category: String(body.category || '').trim(),
+
     description: String(body.description || ''),
+
     image: String(body.image || '').trim(),
 
     halfPrice:
@@ -35,11 +50,13 @@ function normalizeMenuData(body: any) {
     fullPrice: Number(body.fullPrice),
 
     discountType,
+
     discountValue,
 
     discount:
       discountType === 'percentage' ? discountValue : 0,
 
+    // Preparation time in minutes
     prepMinutes: Number(body.prepMinutes ?? 10),
 
     available: body.available !== false,
@@ -51,10 +68,15 @@ function normalizeMenuData(body: any) {
 // =====================================================
 
 function validateMenuData(data: any) {
-  if (!data.name) return 'Food name is required';
+  if (!data.name) {
+    return 'Food name is required';
+  }
 
-  if (!data.category) return 'Category is required';
+  if (!data.category) {
+    return 'Category is required';
+  }
 
+  // Full price validation
   if (
     !Number.isFinite(data.fullPrice) ||
     data.fullPrice < 0
@@ -62,14 +84,18 @@ function validateMenuData(data: any) {
     return 'Enter a valid full price';
   }
 
+  // Half price validation
   if (
     data.halfPrice !== null &&
-    (!Number.isFinite(data.halfPrice) ||
-      data.halfPrice < 0)
+    (
+      !Number.isFinite(data.halfPrice) ||
+      data.halfPrice < 0
+    )
   ) {
     return 'Enter a valid half price';
   }
 
+  // Discount validation
   if (
     !Number.isFinite(data.discountValue) ||
     data.discountValue < 0
@@ -89,6 +115,15 @@ function validateMenuData(data: any) {
     data.discountValue > data.fullPrice
   ) {
     return 'Flat discount cannot exceed the full price';
+  }
+
+  // Preparation time validation
+  if (
+    !PREPARATION_TIME_OPTIONS.includes(
+      data.prepMinutes as (typeof PREPARATION_TIME_OPTIONS)[number]
+    )
+  ) {
+    return 'Preparation time must be 2, 5, 10, 15 or 20 minutes';
   }
 
   return null;
@@ -201,6 +236,8 @@ router.patch('/:id', requireAdmin, async (req, res) => {
       });
     }
 
+    // Preserve existing values when only selected fields
+    // are being updated.
     const data = normalizeMenuData({
       ...existing.toObject(),
       ...req.body,

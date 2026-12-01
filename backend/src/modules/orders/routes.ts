@@ -246,7 +246,6 @@ function calculateMenuItemPrice(
       discount = discountValue;
     }
   } else if (legacyDiscount > 0) {
-    // Compatibility with older menu records.
     discount =
       basePrice * (legacyDiscount / 100);
   }
@@ -303,7 +302,6 @@ async function calculateOrderItems(
       throw new Error('Invalid cart item.');
     }
 
-    // Accept common frontend ID property names.
     const rawId =
       line.menuItem ??
       line._id ??
@@ -397,12 +395,8 @@ async function calculateOrderItems(
       size,
       quantity,
 
-      // Actual discounted price per unit.
       unitPrice: price.finalPrice,
-
-      // Actual per-unit menu discount amount.
       discount: price.discount,
-
       image: menuItem.image || '',
 
       prepMinutes: Number(
@@ -545,26 +539,43 @@ router.post(
 
       const sessionId = crypto.randomUUID();
 
+      const startedAt = new Date();
+
       const expiresAt = new Date(
-        Date.now() + SESSION_DURATION
+        startedAt.getTime() + SESSION_DURATION
       );
 
       await CustomerSession.create({
         sessionId,
         tokenHash: hashToken(token),
+
         name,
         tableNumber,
+
+        startedAt,
         expiresAt,
+
+        status: 'active',
+        orderCount: 0,
+        totalAmount: 0,
+        orderedAt: null,
       });
 
       return res.status(201).json({
         success: true,
+
         session: {
           sessionId,
           name,
           table: tableNumber,
+          startedAt: startedAt.getTime(),
           expiresAt: expiresAt.getTime(),
+          status: 'active',
+          orderCount: 0,
+          totalAmount: 0,
+          orderedAt: null,
         },
+
         token,
       });
     } catch (error) {
@@ -857,15 +868,12 @@ router.post(
         if (couponDiscount <= 0) {
           return res.status(400).json({
             success: false,
-            message: 'This coupon does not provide a valid discount.',
+            message:
+              'This coupon does not provide a valid discount.',
           });
         }
 
-        // ---------------------------------------------
-        // Atomically reserve one coupon usage.
-        // Prevents two simultaneous orders from
-        // exceeding the coupon usage limit.
-        // ---------------------------------------------
+        // Atomically reserve coupon usage.
 
         const reservedCoupon = await Coupon.findOneAndUpdate(
           {
@@ -995,9 +1003,57 @@ router.post(
         ],
       });
 
-      // Order created successfully; coupon usage
-      // must no longer be rolled back.
+      // -----------------------------------------------
+      // ORDER CREATED SUCCESSFULLY
+      // Update customer session statistics.
+      //
+      // Session becomes "ordered" immediately after
+      // successful order creation. Payment verification
+      // does not affect the session status.
+      // -----------------------------------------------
+
       reservedCouponId = null;
+
+      try {
+        await CustomerSession.updateOne(
+          {
+            sessionId: session.sessionId,
+            expiresAt: {
+              $gt: new Date(),
+            },
+          },
+          {
+            $set: {
+              status: 'ordered',
+            },
+            $inc: {
+              orderCount: 1,
+              totalAmount: total,
+            },
+          }
+        );
+
+        // Preserve the first successful order time.
+        await CustomerSession.updateOne(
+          {
+            sessionId: session.sessionId,
+            orderedAt: null,
+          },
+          {
+            $set: {
+              orderedAt: new Date(),
+            },
+          }
+        );
+      } catch (sessionUpdateError) {
+        // The order already exists. Do not return a
+        // failed order response because a statistics
+        // update failed.
+        console.error(
+          'Customer session statistics update error:',
+          sessionUpdateError
+        );
+      }
 
       emitOrderUpdate(req, order);
 
@@ -1022,10 +1078,8 @@ router.post(
         error
       );
 
-      // -----------------------------------------------
       // Roll back reserved coupon usage if order
       // creation failed.
-      // -----------------------------------------------
 
       if (reservedCouponId) {
         try {
@@ -1067,6 +1121,174 @@ router.post(
       ).json({
         success: false,
         message,
+      });
+    }
+  }
+);
+
+// =====================================================
+// ADMIN: GET ALL CUSTOMER SESSIONS
+// GET /api/orders/sessions/admin
+//
+// Expired status is calculated from expiresAt.
+// Sessions are never deleted automatically.
+// Order totals are calculated from actual orders.
+// =====================================================
+
+router.get(
+  '/sessions/admin',
+  requireAdmin,
+  async (_req: Request, res: Response) => {
+    try {
+      const now = new Date();
+
+      const sessions = await CustomerSession.find()
+        .select(
+          [
+            'sessionId',
+            'name',
+            'tableNumber',
+            'startedAt',
+            'expiresAt',
+            'status',
+            'orderCount',
+            'totalAmount',
+            'orderedAt',
+            'createdAt',
+          ].join(' ')
+        )
+        .sort({
+          startedAt: -1,
+        })
+        .lean();
+
+      const sessionIds = sessions.map(
+        (session) => session.sessionId
+      );
+
+      // Calculate actual order statistics.
+      // This also supports older orders and sessions.
+
+      const orderStatistics = sessionIds.length
+        ? await Order.aggregate([
+            {
+              $match: {
+                sessionId: {
+                  $in: sessionIds,
+                },
+              },
+            },
+            {
+              $group: {
+                _id: '$sessionId',
+
+                orderCount: {
+                  $sum: 1,
+                },
+
+                totalAmount: {
+                  $sum: '$total',
+                },
+
+                firstOrderAt: {
+                  $min: '$createdAt',
+                },
+              },
+            },
+          ])
+        : [];
+
+      const statisticsMap = new Map(
+        orderStatistics.map((item) => [
+          item._id,
+          item,
+        ])
+      );
+
+      const result = sessions.map((session) => {
+        const statistics = statisticsMap.get(
+          session.sessionId
+        );
+
+        const isExpired =
+          new Date(session.expiresAt).getTime() <=
+          now.getTime();
+
+        const actualOrderCount =
+          statistics?.orderCount ?? 0;
+
+        const actualTotalAmount = roundMoney(
+          statistics?.totalAmount ?? 0
+        );
+
+        // Expiry always takes priority over
+        // active or ordered status.
+
+        const status = isExpired
+          ? 'expired'
+          : actualOrderCount > 0
+            ? 'ordered'
+            : 'active';
+
+        return {
+          ...session,
+
+          status,
+
+          orderCount: actualOrderCount,
+          totalAmount: actualTotalAmount,
+
+          orderedAt:
+            session.orderedAt ??
+            statistics?.firstOrderAt ??
+            null,
+
+          isExpired,
+        };
+      });
+
+      const summary = {
+        total: result.length,
+
+        active: result.filter(
+          (session) => session.status === 'active'
+        ).length,
+
+        ordered: result.filter(
+          (session) => session.status === 'ordered'
+        ).length,
+
+        expired: result.filter(
+          (session) => session.status === 'expired'
+        ).length,
+
+        totalOrders: result.reduce(
+          (sum, session) => sum + session.orderCount,
+          0
+        ),
+
+        totalRevenue: roundMoney(
+          result.reduce(
+            (sum, session) => sum + session.totalAmount,
+            0
+          )
+        ),
+      };
+
+      return res.json({
+        success: true,
+        sessions: result,
+        summary,
+      });
+    } catch (error) {
+      console.error(
+        'Fetch customer sessions error:',
+        error
+      );
+
+      return res.status(500).json({
+        success: false,
+        message: 'Unable to fetch customer sessions.',
       });
     }
   }

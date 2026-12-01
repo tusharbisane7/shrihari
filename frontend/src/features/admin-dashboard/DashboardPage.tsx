@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  IndianRupee,
   ShoppingBag,
   Clock,
   CheckCircle2,
@@ -19,7 +18,6 @@ import {
 import { useNavigate } from 'react-router-dom';
 
 import SectionTitle from '../../components/SectionTitle';
-import StatCard from '../../components/StatCard';
 import { api } from '../../services/api';
 
 import './AdminDashboard.scss';
@@ -366,18 +364,6 @@ export default function DashboardPage() {
     0
   );
 
-  const preparingOrders = todaysOrders.filter((order) =>
-    ['preparing', 'in preparation', 'being prepared'].includes(
-      normalize(order.status)
-    )
-  );
-
-  const completedOrders = todaysOrders.filter((order) =>
-    ['completed', 'served', 'delivered'].includes(
-      normalize(order.status)
-    )
-  );
-
   const unreadCount = notifications.filter(
     (notification) => !notification.read
   ).length;
@@ -598,37 +584,6 @@ export default function DashboardPage() {
           <span>{error}</span>
         </div>
       )}
-
-      {/* KPI STATS GRID */}
-      <div className="stats-grid">
-        <StatCard
-          label="Payments received today"
-          value={formatCurrency(receivedAmount)}
-          meta={`${receivedOrders.length} orders marked paid`}
-          icon={<IndianRupee />}
-        />
-
-        <StatCard
-          label="Orders today"
-          value={String(todaysOrders.length)}
-          meta="Orders received today"
-          icon={<ShoppingBag />}
-        />
-
-        <StatCard
-          label="In preparation"
-          value={String(preparingOrders.length)}
-          meta="Kitchen queue"
-          icon={<Clock />}
-        />
-
-        <StatCard
-          label="Completed"
-          value={String(completedOrders.length)}
-          meta="Completed orders today"
-          icon={<CheckCircle2 />}
-        />
-      </div>
 
       {/* PAYMENT SUMMARY SECTION */}
       <section className="dashboard-payment-section">

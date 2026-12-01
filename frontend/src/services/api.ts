@@ -5,6 +5,10 @@ const API_URL = (
 
 const ADMIN_TOKEN_KEY = 'qrDineAdminToken';
 
+// =====================================================
+// ADMIN REQUEST DETECTION
+// =====================================================
+
 function isAdminRequest(path: string, method: string): boolean {
   const normalizedPath =
     path.split('?')[0].replace(/\/+$/, '') || '/';
@@ -17,6 +21,12 @@ function isAdminRequest(path: string, method: string): boolean {
     normalizedPath.startsWith('/tables')
   ) {
     return true;
+  }
+
+  // Customer Sessions: Admin only
+  // GET /orders/sessions/admin
+  if (normalizedPath === '/orders/sessions/admin') {
+    return upperMethod === 'GET';
   }
 
   // Orders
@@ -62,6 +72,10 @@ function isAdminRequest(path: string, method: string): boolean {
   return false;
 }
 
+// =====================================================
+// API REQUEST
+// =====================================================
+
 export async function api<T>(
   path: string,
   init: RequestInit = {}
@@ -94,6 +108,7 @@ export async function api<T>(
     headers.set('X-Admin-Token', token);
   }
 
+  // Build API URL
   const url = `${API_URL}${
     path.startsWith('/') ? path : `/${path}`
   }`;
@@ -115,6 +130,7 @@ export async function api<T>(
     );
   }
 
+  // Handle API errors
   if (!response.ok) {
     const data = await response.json().catch(() => ({
       message: 'Request failed',
@@ -123,6 +139,11 @@ export async function api<T>(
     throw new Error(
       data.message || `Request failed (${response.status})`
     );
+  }
+
+  // Handle empty responses
+  if (response.status === 204) {
+    return undefined as T;
   }
 
   return response.json() as Promise<T>;

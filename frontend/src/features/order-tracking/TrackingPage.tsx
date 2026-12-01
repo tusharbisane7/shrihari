@@ -14,6 +14,7 @@ import {
   ArrowLeft,
   Zap,
   UtensilsCrossed,
+  AlertCircle,
 } from 'lucide-react';
 
 import SectionTitle from '../../components/SectionTitle';
@@ -21,30 +22,43 @@ import { customerRequest } from '../../utils/session';
 
 import './TrackingPage.scss';
 
+// =====================================================
+// TYPES
+// =====================================================
+
+interface OrderItem {
+  name: string;
+  size?: string;
+  quantity: number;
+  unitPrice?: number;
+  image?: string;
+  prepMinutes?: number;
+}
+
+interface StatusHistoryEntry {
+  status: string;
+  at: string;
+  note?: string;
+}
+
 interface Order {
   _id: string;
   orderNumber: string;
   customerName?: string;
   tableNumber: string;
-  items: {
-    name: string;
-    size?: string;
-    quantity: number;
-    unitPrice?: number;
-    image?: string;
-  }[];
+  items: OrderItem[];
   total: number;
   status: string;
   paymentStatus?: string;
   estimatedMinutes?: number;
   estimatedReadyAt?: string;
   createdAt?: string;
-  statusHistory: {
-    status: string;
-    at: string;
-    note?: string;
-  }[];
+  statusHistory: StatusHistoryEntry[];
 }
+
+// =====================================================
+// ORDER STEPS
+// =====================================================
 
 const STEPS = [
   {
@@ -74,32 +88,64 @@ const STEPS = [
   },
 ];
 
-function formatTime(date?: string) {
-  if (!date) return '';
+// =====================================================
+// HELPERS
+// =====================================================
 
+function parseDate(date?: string) {
+  if (!date) return null;
   const parsed = new Date(date);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
 
-  if (Number.isNaN(parsed.getTime())) return '';
+function formatTime(date?: string) {
+  const parsed = parseDate(date);
+  if (!parsed) return '';
 
-  return parsed.toLocaleTimeString([], {
+  return parsed.toLocaleTimeString('en-IN', {
     hour: '2-digit',
     minute: '2-digit',
   });
 }
 
 function formatDate(date?: string) {
-  if (!date) return '';
+  const parsed = parseDate(date);
+  if (!parsed) return '';
 
-  const parsed = new Date(date);
-
-  if (Number.isNaN(parsed.getTime())) return '';
-
-  return parsed.toLocaleString([], {
+  return parsed.toLocaleString('en-IN', {
     day: 'numeric',
     month: 'short',
     hour: '2-digit',
     minute: '2-digit',
   });
+}
+
+function formatCurrency(amount: number) {
+  const safe = Number.isFinite(amount) ? amount : 0;
+  return `₹${safe.toLocaleString('en-IN', {
+    maximumFractionDigits: 2,
+  })}`;
+}
+
+function getRemainingSeconds(readyAt: Date | null, currentTime: number) {
+  if (!readyAt) return null;
+  return Math.ceil((readyAt.getTime() - currentTime) / 1000);
+}
+
+function formatCountdown(seconds: number) {
+  const safeSeconds = Math.max(0, seconds);
+  const minutes = Math.floor(safeSeconds / 60);
+  const remainingSeconds = safeSeconds % 60;
+
+  return `${String(minutes).padStart(2, '0')}:${String(
+    remainingSeconds
+  ).padStart(2, '0')}`;
+}
+
+function formatDelay(seconds: number) {
+  const minutes = Math.ceil(Math.max(0, seconds) / 60);
+  if (minutes <= 0) return 'Less than a minute';
+  return `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`;
 }
 
 function getCurrentStep(status: string) {
@@ -111,15 +157,19 @@ function getCurrentStep(status: string) {
     'payment verification': 0,
     'payment verifying': 0,
     'payment submitted': 0,
+
     confirmed: 1,
     'order confirmed': 1,
     accepted: 1,
+
     preparing: 2,
     'in preparation': 2,
     'being prepared': 2,
+
     ready: 3,
     'ready for pickup': 3,
     'ready for serving': 3,
+
     completed: 4,
     delivered: 4,
   };
@@ -128,7 +178,7 @@ function getCurrentStep(status: string) {
 }
 
 function getStatusClass(status: string) {
-  const normalized = status?.toLowerCase();
+  const normalized = status?.toLowerCase() || '';
 
   if (
     normalized.includes('cancel') ||
@@ -149,6 +199,14 @@ function getStatusClass(status: string) {
   return 'status-progress';
 }
 
+function hasValidImage(img?: string) {
+  return Boolean(img && img.trim() && !img.includes('placehold.co'));
+}
+
+// =====================================================
+// COMPONENT
+// =====================================================
+
 export default function TrackingPage() {
   const { id } = useParams<{ id: string }>();
 
@@ -157,6 +215,7 @@ export default function TrackingPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+  const [currentTime, setCurrentTime] = useState(() => Date.now());
 
   const loadOrder = useCallback(
     async (manual = false) => {
@@ -181,12 +240,13 @@ export default function TrackingPage() {
 
         const data = await response.json();
 
-        if (!response.ok || !data.success || !data.order) {
-          throw new Error(data.message || 'Unable to find this order.');
+        if (!response.ok || !data?.success || !data?.order) {
+          throw new Error(data?.message || 'Unable to find this order.');
         }
 
         setOrder(data.order);
         setLastUpdated(new Date());
+        setCurrentTime(Date.now());
       } catch (err) {
         setError(
           err instanceof Error ? err.message : 'Unable to load order.'
@@ -200,36 +260,65 @@ export default function TrackingPage() {
   );
 
   useEffect(() => {
-    loadOrder();
+    void loadOrder();
 
     const interval = window.setInterval(() => {
-      loadOrder(true);
+      void loadOrder(true);
     }, 15000);
 
     return () => window.clearInterval(interval);
   }, [loadOrder]);
 
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      setCurrentTime(Date.now());
+    }, 1000);
+
+    return () => window.clearInterval(interval);
+  }, []);
+
+  // ===================================================
+  // DERIVED ORDER INFORMATION
+  // ===================================================
+
   const currentIndex = order ? getCurrentStep(order.status) : -1;
+  const normalizedStatus = order?.status?.trim().toLowerCase() || '';
 
   const completed =
-    currentIndex === 4 || order?.status?.toLowerCase() === 'completed';
+    currentIndex === 4 ||
+    normalizedStatus === 'completed' ||
+    normalizedStatus === 'delivered';
+
+  const ready = currentIndex === 3 || completed;
 
   const cancelled =
-    order?.status?.toLowerCase().includes('cancel') ||
-    order?.status?.toLowerCase().includes('reject');
+    normalizedStatus.includes('cancel') || normalizedStatus.includes('reject');
 
-  const estimate = order?.estimatedReadyAt
-    ? new Date(order.estimatedReadyAt)
-    : null;
+  const failed = normalizedStatus.includes('fail');
+  const stopped = cancelled || failed;
 
-  const validEstimate = estimate && !Number.isNaN(estimate.getTime());
+  const estimate = parseDate(order?.estimatedReadyAt);
+  const remainingSeconds = getRemainingSeconds(estimate, currentTime);
+
+  const delayed =
+    remainingSeconds !== null &&
+    remainingSeconds <= 0 &&
+    !ready &&
+    !stopped;
 
   const paymentStatus = order?.paymentStatus || 'Pending';
+  const normalizedPayment = paymentStatus.trim().toLowerCase();
+
+  const paymentReceived = ['paid', 'received', 'verified'].includes(
+    normalizedPayment
+  );
 
   const statusClass = order ? getStatusClass(order.status) : '';
+  const preparationMinutes = order?.estimatedMinutes ?? 15;
 
-  const hasValidImage = (img?: string) =>
-    Boolean(img && img.trim() && !img.includes('placehold.co'));
+  // ===================================================
+  // LOADING & ERROR STATES
+  // ===================================================
 
   if (loading) {
     return (
@@ -256,7 +345,7 @@ export default function TrackingPage() {
       <div className="page-wrap tracking-page">
         <Link to="/history" className="back-link tracking-back-link">
           <ArrowLeft size={16} strokeWidth={2.5} />
-          Back to orders
+          <span>Back to orders</span>
         </Link>
 
         <div className="tracking-error">
@@ -265,33 +354,40 @@ export default function TrackingPage() {
           </div>
 
           <h3>Unable to load order</h3>
-
           <p>{error || 'Order not found.'}</p>
 
           <button
             type="button"
             className="tracking-primary-btn"
-            onClick={() => loadOrder(true)}
+            onClick={() => void loadOrder(true)}
             disabled={refreshing}
           >
-            <RefreshCw
-              size={17}
-              className={refreshing ? 'spin' : ''}
-            />
-
-            {refreshing ? 'Checking...' : 'Try again'}
+            <RefreshCw size={17} className={refreshing ? 'spin' : ''} />
+            <span>{refreshing ? 'Checking...' : 'Try again'}</span>
           </button>
         </div>
       </div>
     );
   }
 
+  const readyTimestamp = order.statusHistory
+    ?.filter((entry) =>
+      ['Ready', 'Ready for pickup', 'Ready for serving', 'Completed'].includes(
+        entry.status
+      )
+    )
+    .slice(-1)[0]?.at;
+
+  // ===================================================
+  // RENDER
+  // ===================================================
+
   return (
     <div className="page-wrap tracking-page">
       {/* BACK LINK */}
       <Link to="/history" className="back-link tracking-back-link">
         <ArrowLeft size={16} strokeWidth={2.5} />
-        All orders
+        <span>All orders</span>
       </Link>
 
       {/* PAGE HEADING */}
@@ -303,30 +399,29 @@ export default function TrackingPage() {
 
         <div className="tracking-live-pill">
           <span className="tracking-live-dot" />
-          LIVE TRACKING
+          <span>LIVE TRACKING</span>
         </div>
       </div>
 
       <section className="tracking-container">
-        {/* BLINKIT GOLDEN-AMBER ORDER HEADER */}
+        {/* ORDER HEADER */}
         <header className="tracking-header">
           <div className="header-ambient-orb" aria-hidden="true" />
 
           <div className="tracking-order-identity">
             <span className="tracking-eyebrow">ORDER NUMBER</span>
-
             <h2>{order.orderNumber}</h2>
 
             <div className="tracking-order-meta">
               <span className="table-tag">
                 <Utensils size={12} />
-                Table {order.tableNumber}
+                <span>Table {order.tableNumber}</span>
               </span>
 
               {order.createdAt && (
                 <span>
                   <Clock3 size={12} />
-                  {formatDate(order.createdAt)}
+                  <span>{formatDate(order.createdAt)}</span>
                 </span>
               )}
             </div>
@@ -335,12 +430,11 @@ export default function TrackingPage() {
           <div className="tracking-header-actions">
             <div className="tracking-auto-refresh">
               <span className="tracking-live-dot" />
+
               <div>
                 <strong>Auto sync</strong>
                 <small>
-                  {lastUpdated
-                    ? formatTime(lastUpdated.toISOString())
-                    : 'Live'}
+                  {lastUpdated ? formatTime(lastUpdated.toISOString()) : 'Live'}
                 </small>
               </div>
             </div>
@@ -348,26 +442,23 @@ export default function TrackingPage() {
             <button
               type="button"
               className="tracking-refresh"
-              onClick={() => loadOrder(true)}
+              onClick={() => void loadOrder(true)}
               disabled={refreshing}
               aria-label="Refresh order"
               title="Refresh order"
             >
-              <RefreshCw
-                size={16}
-                className={refreshing ? 'spin' : ''}
-              />
+              <RefreshCw size={16} className={refreshing ? 'spin' : ''} />
             </button>
           </div>
         </header>
 
-        {/* CURRENT STATUS BANNER */}
+        {/* CURRENT STATUS */}
         <div className={`tracking-status-banner ${statusClass}`}>
           <div className="tracking-status-icon">
             {completed ? (
               <CheckCircle2 size={22} />
-            ) : cancelled ? (
-              <ReceiptText size={22} />
+            ) : stopped ? (
+              <AlertCircle size={22} />
             ) : (
               <ChefHat size={22} />
             )}
@@ -381,42 +472,85 @@ export default function TrackingPage() {
               {completed
                 ? 'Your order is complete. Thank you for dining with Shri Hari!'
                 : cancelled
-                  ? 'Please contact restaurant staff for assistance.'
-                  : 'Our kitchen is actively preparing your order.'}
+                  ? 'Your order has been cancelled. Please contact restaurant staff for assistance.'
+                  : failed
+                    ? 'There is an issue with your order. Please contact restaurant staff.'
+                    : ready
+                      ? 'Your food is ready. Please collect it or enjoy your meal!'
+                      : 'Your order is being processed by our restaurant team.'}
             </p>
           </div>
 
           <div className="tracking-status-live">
             <span className="tracking-live-dot" />
-            {completed || cancelled ? 'Updated' : 'Active'}
+            <span>{completed || stopped ? 'Updated' : 'Active'}</span>
           </div>
         </div>
 
-        {/* ESTIMATED READY TIME CARD */}
-        <div className="tracking-eta">
+        {/* PREPARATION COUNTDOWN */}
+        <div
+          className={`tracking-eta ${delayed ? 'tracking-eta-delayed' : ''} ${
+            ready ? 'tracking-eta-ready' : ''
+          }`}
+        >
           <div className="eta-icon">
-            <Zap size={21} />
+            {delayed ? (
+              <AlertCircle size={21} />
+            ) : ready ? (
+              <CheckCircle2 size={21} />
+            ) : (
+              <Zap size={21} />
+            )}
           </div>
 
           <div className="eta-content">
             <small>
-              {completed ? 'ORDER COMPLETED' : 'ESTIMATED SERVE TIME'}
+              {completed
+                ? 'ORDER COMPLETED'
+                : cancelled
+                  ? 'ORDER CANCELLED'
+                  : failed
+                    ? 'ORDER ISSUE'
+                    : ready
+                      ? 'FOOD READY'
+                      : delayed
+                        ? 'PREPARATION DELAYED'
+                        : 'ESTIMATED PREPARATION TIME'}
             </small>
 
-            <strong>
+            <strong
+              className={
+                !ready && !stopped && !delayed ? 'tracking-countdown-value' : ''
+              }
+              aria-live="off"
+            >
               {completed
                 ? 'Enjoy your meal!'
-                : validEstimate
-                  ? formatTime(estimate!.toISOString())
-                  : `${order.estimatedMinutes || 15} minutes`}
+                : cancelled
+                  ? 'Cancelled'
+                  : failed
+                    ? 'Please contact staff'
+                    : ready
+                      ? 'Ready to serve!'
+                      : delayed && remainingSeconds !== null
+                        ? `Delayed ${formatDelay(Math.abs(remainingSeconds))}`
+                        : remainingSeconds !== null
+                          ? formatCountdown(remainingSeconds)
+                          : `${preparationMinutes} minutes`}
             </strong>
 
             <p>
               {completed
-                ? 'Served fresh at your table.'
-                : validEstimate
-                  ? `Estimated at ${estimate!.toLocaleString()}`
-                  : 'Freshly prepared on order'}
+                ? 'Thank you for choosing Shri Hari.'
+                : cancelled
+                  ? 'This order is no longer being prepared.'
+                  : failed
+                    ? 'Please check with restaurant staff.'
+                    : ready
+                      ? `Ready at ${formatTime(readyTimestamp) || 'now'}`
+                      : delayed
+                        ? 'Your estimated ready time has passed. The kitchen is taking additional time.'
+                        : 'Time remaining until your estimated ready time.'}
             </p>
           </div>
 
@@ -438,10 +572,7 @@ export default function TrackingPage() {
 
           <span
             className={`tracking-payment-badge ${
-              paymentStatus.toLowerCase() === 'paid' ||
-              paymentStatus.toLowerCase() === 'verified'
-                ? 'paid'
-                : 'pending'
+              paymentReceived ? 'paid' : 'pending'
             }`}
           >
             {paymentStatus}
@@ -449,7 +580,7 @@ export default function TrackingPage() {
         </div>
 
         {/* ORDER TIMELINE */}
-        {!cancelled && (
+        {!cancelled && !failed && (
           <div className="tracking-timeline">
             <div className="tracking-section-heading">
               <div>
@@ -467,12 +598,14 @@ export default function TrackingPage() {
                 const Icon = step.icon;
 
                 const historyEntry = order.statusHistory
-                  ?.filter((entry) => entry.status === step.title)
+                  ?.filter(
+                    (entry) =>
+                      entry.status?.trim().toLowerCase() ===
+                      step.title.toLowerCase()
+                  )
                   .slice(-1)[0];
 
-                const isDone =
-                  currentIndex >= index && currentIndex !== -1;
-
+                const isDone = currentIndex >= index && currentIndex !== -1;
                 const isCurrent = currentIndex === index;
 
                 return (
@@ -490,9 +623,7 @@ export default function TrackingPage() {
                           <Icon size={18} />
                         )}
 
-                        {isCurrent && (
-                          <span className="timeline-pulse" />
-                        )}
+                        {isCurrent && <span className="timeline-pulse" />}
                       </div>
 
                       {index !== STEPS.length - 1 && (
@@ -513,9 +644,7 @@ export default function TrackingPage() {
                         )}
 
                         {isCurrent && (
-                          <span className="timeline-active-label">
-                            CURRENT
-                          </span>
+                          <span className="timeline-active-label">CURRENT</span>
                         )}
                       </div>
 
@@ -532,9 +661,7 @@ export default function TrackingPage() {
         <div className="tracking-order-items">
           <div className="tracking-section-heading">
             <div>
-              <span className="tracking-section-eyebrow">
-                WHAT YOU ORDERED
-              </span>
+              <span className="tracking-section-eyebrow">WHAT YOU ORDERED</span>
               <h3>Order summary</h3>
             </div>
 
@@ -544,52 +671,48 @@ export default function TrackingPage() {
           </div>
 
           <div className="tracking-items-list">
-            {order.items?.map((item, index) => (
-              <div
-                className="tracking-item"
-                key={`${item.name}-${index}`}
-              >
-                {hasValidImage(item.image) ? (
-                  <img src={item.image} alt={item.name} />
-                ) : (
-                  <div className="tracking-item-placeholder">
-                    <UtensilsCrossed size={18} />
+            {order.items?.map((item, index) => {
+              const lineTotal =
+                Number(item.unitPrice || 0) * Number(item.quantity || 1);
+
+              return (
+                <div
+                  className="tracking-item"
+                  key={`${item.name}-${item.size || 'full'}-${index}`}
+                >
+                  {hasValidImage(item.image) ? (
+                    <img src={item.image} alt={item.name} />
+                  ) : (
+                    <div className="tracking-item-placeholder">
+                      <UtensilsCrossed size={18} />
+                    </div>
+                  )}
+
+                  <div className="tracking-item-info">
+                    <strong>{item.name}</strong>
+                    <small>
+                      {item.size || 'Full'} portion · Qty {item.quantity}
+                    </small>
                   </div>
-                )}
 
-                <div className="tracking-item-info">
-                  <strong>{item.name}</strong>
-
-                  <small>
-                    {item.size || 'Full'} portion · Qty {item.quantity}
-                  </small>
+                  <b>{formatCurrency(lineTotal)}</b>
                 </div>
-
-                <b>
-                  ₹
-                  {(
-                    Number(item.unitPrice || 0) *
-                    Number(item.quantity || 1)
-                  ).toLocaleString('en-IN')}
-                </b>
-              </div>
-            ))}
+              );
+            })}
           </div>
 
           <div className="tracking-total">
-            <span>Total paid</span>
-            <strong>
-              ₹{Number(order.total).toLocaleString('en-IN')}
-            </strong>
+            <span>{paymentReceived ? 'Total paid' : 'Order total'}</span>
+            <strong>{formatCurrency(Number(order.total))}</strong>
           </div>
         </div>
 
-        {/* FOOTER NOTE */}
+        {/* FOOTER */}
         <div className="tracking-footer-note">
           <ShieldCheck size={17} />
           <span>
-            Keep this page open for live kitchen updates — refreshes
-            automatically every 15 seconds.
+            The countdown updates every second. Order status and kitchen updates
+            automatically sync every 15 seconds.
           </span>
         </div>
       </section>

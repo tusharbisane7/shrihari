@@ -43,6 +43,7 @@ import {
   LoaderCircle,
   Zap,
   TicketPercent,
+  Users,
 } from 'lucide-react';
 
 import './AdminLayout.scss';
@@ -101,7 +102,10 @@ interface Order {
   createdAt?: string;
 }
 
-type AuthStatus = 'checking' | 'authenticated' | 'unauthenticated';
+type AuthStatus =
+  | 'checking'
+  | 'authenticated'
+  | 'unauthenticated';
 
 // =====================================================
 // NAVIGATION
@@ -112,6 +116,7 @@ const links = [
   ['/admin/menu', 'Menu', Utensils],
   ['/admin/orders', 'Orders', ClipboardList],
   ['/admin/tracking', 'Kitchen board', Kanban],
+  ['/admin/sessions', 'Customer Sessions', Users],
   ['/admin/coupons', 'Coupons & Offers', TicketPercent],
   ['/admin/reports', 'Reports', ChartNoAxesCombined],
   ['/admin/tables', 'Tables & QR', QrCode],
@@ -124,6 +129,7 @@ const mobilePrimaryLinks = [
   ['/admin', 'Overview', LayoutDashboard],
   ['/admin/orders', 'Orders', ClipboardList],
   ['/admin/tracking', 'Kitchen', Kanban],
+  ['/admin/sessions', 'Sessions', Users],
   ['/admin/menu', 'Menu', Utensils],
   ['/admin/coupons', 'Coupons', TicketPercent],
 ] as const;
@@ -210,14 +216,22 @@ function getPaymentLabel(status?: string) {
   const value = normalize(status);
 
   if (
-    ['received', 'paid', 'verified', 'success', 'successful'].includes(value)
+    [
+      'received',
+      'paid',
+      'verified',
+      'success',
+      'successful',
+    ].includes(value)
   ) {
     return 'Paid';
   }
 
   if (value === 'refunded') return 'Refunded';
   if (value === 'failed') return 'Failed';
-  if (value === 'verification') return 'Awaiting verification';
+  if (value === 'verification') {
+    return 'Awaiting verification';
+  }
 
   return 'Not paid';
 }
@@ -226,7 +240,13 @@ function getPaymentType(status?: string) {
   const value = normalize(status);
 
   if (
-    ['received', 'paid', 'verified', 'success', 'successful'].includes(value)
+    [
+      'received',
+      'paid',
+      'verified',
+      'success',
+      'successful',
+    ].includes(value)
   ) {
     return 'received';
   }
@@ -265,10 +285,16 @@ function getMarathiAnnouncement(tableNumber?: string) {
 // SHARED VYNTARA FOOTER
 // =====================================================
 
-function VyntaraFooter({ compact = false }: { compact?: boolean }) {
+function VyntaraFooter({
+  compact = false,
+}: {
+  compact?: boolean;
+}) {
   return (
     <footer
-      className={`admin-vyntara-footer ${compact ? 'is-compact' : ''}`}
+      className={`admin-vyntara-footer ${
+        compact ? 'is-compact' : ''
+      }`}
     >
       <div className="vyntara-footer-line">
         <span />
@@ -290,7 +316,10 @@ function VyntaraFooter({ compact = false }: { compact?: boolean }) {
           <small>vyntaralabs.tech</small>
         </span>
 
-        <ArrowUpRight size={15} className="vyntara-footer-arrow" />
+        <ArrowUpRight
+          size={15}
+          className="vyntara-footer-arrow"
+        />
       </a>
     </footer>
   );
@@ -312,7 +341,9 @@ export default function AdminLayout() {
     let active = true;
 
     const verifySession = async () => {
-      const savedToken = localStorage.getItem(ADMIN_TOKEN_KEY);
+      const savedToken = localStorage.getItem(
+        ADMIN_TOKEN_KEY
+      );
 
       if (!savedToken) {
         if (active) {
@@ -344,7 +375,10 @@ export default function AdminLayout() {
           }
         }
       } catch (error) {
-        console.error('Admin session verification failed:', error);
+        console.error(
+          'Admin session verification failed:',
+          error
+        );
 
         localStorage.removeItem(ADMIN_TOKEN_KEY);
 
@@ -365,20 +399,25 @@ export default function AdminLayout() {
   // LOGIN
 
   const handleLogin = async (password: string) => {
-    const response = await fetch(`${API_URL}/admin-auth/login`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ password }),
-    });
+    const response = await fetch(
+      `${API_URL}/admin-auth/login`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ password }),
+      }
+    );
 
     const data = await response.json().catch(() => ({
       message: 'Unable to login',
     }));
 
     if (!response.ok) {
-      throw new Error(data.message || 'Incorrect password');
+      throw new Error(
+        data.message || 'Incorrect password'
+      );
     }
 
     const result = data as LoginResponse;
@@ -387,7 +426,10 @@ export default function AdminLayout() {
       throw new Error('Invalid login response');
     }
 
-    localStorage.setItem(ADMIN_TOKEN_KEY, result.token);
+    localStorage.setItem(
+      ADMIN_TOKEN_KEY,
+      result.token
+    );
 
     setAdminToken(result.token);
     setAuthStatus('authenticated');
@@ -408,7 +450,10 @@ export default function AdminLayout() {
     return (
       <div className="admin-auth-loading">
         <div className="auth-loading-badge">
-          <LoaderCircle size={28} className="admin-auth-spinner" />
+          <LoaderCircle
+            size={28}
+            className="admin-auth-spinner"
+          />
         </div>
 
         <strong>SHRI HARI ADMIN</strong>
@@ -475,7 +520,10 @@ function AdminLogin({
     <main className="admin-auth-screen">
       <div className="admin-auth-card">
         <div className="admin-auth-hero">
-          <div className="auth-hero-pattern" aria-hidden="true" />
+          <div
+            className="auth-hero-pattern"
+            aria-hidden="true"
+          />
 
           <div className="admin-auth-brand">
             <div className="admin-auth-brand-icon">
@@ -498,11 +546,19 @@ function AdminLogin({
           </div>
         </div>
 
-        <form className="admin-auth-form" onSubmit={handleSubmit}>
-          <label htmlFor="admin-password">Admin password</label>
+        <form
+          className="admin-auth-form"
+          onSubmit={handleSubmit}
+        >
+          <label htmlFor="admin-password">
+            Admin password
+          </label>
 
           <div className="admin-password-field">
-            <LockKeyhole size={17} className="field-prefix-icon" />
+            <LockKeyhole
+              size={17}
+              className="field-prefix-icon"
+            />
 
             <input
               id="admin-password"
@@ -521,9 +577,13 @@ function AdminLogin({
             <button
               type="button"
               className="admin-password-toggle"
-              onClick={() => setShowPassword((value) => !value)}
+              onClick={() =>
+                setShowPassword((value) => !value)
+              }
               aria-label={
-                showPassword ? 'Hide password' : 'Show password'
+                showPassword
+                  ? 'Hide password'
+                  : 'Show password'
               }
             >
               {showPassword ? (
@@ -535,7 +595,10 @@ function AdminLogin({
           </div>
 
           {error && (
-            <div className="admin-auth-error" role="alert">
+            <div
+              className="admin-auth-error"
+              role="alert"
+            >
               <AlertCircle size={16} />
               <span>{error}</span>
             </div>
@@ -557,7 +620,10 @@ function AdminLogin({
             ) : (
               <>
                 <span>Unlock dashboard</span>
-                <ArrowUpRight size={18} strokeWidth={2.5} />
+                <ArrowUpRight
+                  size={18}
+                  strokeWidth={2.5}
+                />
               </>
             )}
           </button>
@@ -588,7 +654,9 @@ function AdminWorkspace({
   onLogout: () => void;
 }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [restaurantName, setRestaurantName] = useState('SHRI HARI');
+
+  const [restaurantName, setRestaurantName] =
+    useState('SHRI HARI');
 
   const [alertQueue, setAlertQueue] = useState<Order[]>([]);
 
@@ -633,7 +701,8 @@ function AdminWorkspace({
 
     const fetchSettings = async () => {
       try {
-        const response = await api<SettingsResponse>('/settings');
+        const response =
+          await api<SettingsResponse>('/settings');
 
         if (
           active &&
@@ -665,9 +734,11 @@ function AdminWorkspace({
       if (!audioContext.current) {
         const AudioContextClass =
           window.AudioContext ||
-          (window as typeof window & {
-            webkitAudioContext?: typeof AudioContext;
-          }).webkitAudioContext;
+          (
+            window as typeof window & {
+              webkitAudioContext?: typeof AudioContext;
+            }
+          ).webkitAudioContext;
 
         if (!AudioContextClass) return;
 
@@ -678,7 +749,10 @@ function AdminWorkspace({
         await audioContext.current.resume();
       }
     } catch (error) {
-      console.error('Audio initialization failed:', error);
+      console.error(
+        'Audio initialization failed:',
+        error
+      );
     }
   }, []);
 
@@ -777,14 +851,16 @@ function AdminWorkspace({
         order.tableNumber
       );
 
-      const utterance = new SpeechSynthesisUtterance(message);
+      const utterance =
+        new SpeechSynthesisUtterance(message);
 
       utterance.lang = 'mr-IN';
       utterance.rate = 0.88;
       utterance.pitch = 1;
       utterance.volume = 1;
 
-      const voices = window.speechSynthesis.getVoices();
+      const voices =
+        window.speechSynthesis.getVoices();
 
       const marathiVoice = voices.find(
         (voice) =>
@@ -911,7 +987,9 @@ function AdminWorkspace({
 
       if (
         error instanceof Error &&
-        /admin session|authentication|token/i.test(error.message)
+        /admin session|authentication|token/i.test(
+          error.message
+        )
       ) {
         onLogout();
       }
@@ -1018,7 +1096,10 @@ function AdminWorkspace({
 
         <div className="side-label">WORKSPACE</div>
 
-        <nav className="admin-navigation" aria-label="Admin sidebar">
+        <nav
+          className="admin-navigation"
+          aria-label="Admin sidebar"
+        >
           {links.map(([to, label, Icon]) => (
             <NavLink
               key={to}
@@ -1026,16 +1107,23 @@ function AdminWorkspace({
               end={to === '/admin'}
               onClick={closeSidebar}
               className={({ isActive }) =>
-                `admin-nav-link ${isActive ? 'active' : ''}`
+                `admin-nav-link ${
+                  isActive ? 'active' : ''
+                }`
               }
             >
               <span className="nav-icon-box">
                 <Icon size={18} strokeWidth={2.1} />
               </span>
 
-              <span className="nav-label-text">{label}</span>
+              <span className="nav-label-text">
+                {label}
+              </span>
 
-              <ChevronRight size={15} className="nav-chevron" />
+              <ChevronRight
+                size={15}
+                className="nav-chevron"
+              />
             </NavLink>
           ))}
         </nav>
@@ -1095,8 +1183,15 @@ function AdminWorkspace({
             </button>
 
             <div className="admin-breadcrumb">
-              <span className="crumb-brand">{restaurantName}</span>
-              <ChevronRight size={14} className="crumb-sep" />
+              <span className="crumb-brand">
+                {restaurantName}
+              </span>
+
+              <ChevronRight
+                size={14}
+                className="crumb-sep"
+              />
+
               <b>{currentPage}</b>
             </div>
           </div>
@@ -1127,7 +1222,10 @@ function AdminWorkspace({
 
         {/* ROUTE CONTENT */}
 
-        <div key={location.pathname} className="admin-content">
+        <div
+          key={location.pathname}
+          className="admin-content"
+        >
           <Outlet />
         </div>
 
@@ -1140,20 +1238,24 @@ function AdminWorkspace({
         className="admin-mobile-dock"
         aria-label="Quick admin navigation"
       >
-        {mobilePrimaryLinks.map(([to, label, Icon]) => (
-          <NavLink
-            key={to}
-            to={to}
-            end={to === '/admin'}
-            onClick={closeSidebar}
-            className={({ isActive }) =>
-              `admin-dock-link ${isActive ? 'active' : ''}`
-            }
-          >
-            <Icon size={19} strokeWidth={2.2} />
-            <span>{label}</span>
-          </NavLink>
-        ))}
+        {mobilePrimaryLinks.map(
+          ([to, label, Icon]) => (
+            <NavLink
+              key={to}
+              to={to}
+              end={to === '/admin'}
+              onClick={closeSidebar}
+              className={({ isActive }) =>
+                `admin-dock-link ${
+                  isActive ? 'active' : ''
+                }`
+              }
+            >
+              <Icon size={19} strokeWidth={2.2} />
+              <span>{label}</span>
+            </NavLink>
+          )
+        )}
       </nav>
 
       {/* GLOBAL NEW ORDER ALERT */}
@@ -1168,7 +1270,10 @@ function AdminWorkspace({
           >
             <div className="global-order-header">
               <div className="global-order-icon">
-                <span className="order-beacon-ring" aria-hidden="true" />
+                <span
+                  className="order-beacon-ring"
+                  aria-hidden="true"
+                />
                 <ShoppingBag size={24} />
               </div>
 
@@ -1196,24 +1301,32 @@ function AdminWorkspace({
               <div className="global-order-table">
                 <span>टेबल नंबर</span>
                 <strong>
-                  {getMarathiTableNumber(activeOrder.tableNumber)}
+                  {getMarathiTableNumber(
+                    activeOrder.tableNumber
+                  )}
                 </strong>
               </div>
 
               <p>
-                {getMarathiAnnouncement(activeOrder.tableNumber)}
+                {getMarathiAnnouncement(
+                  activeOrder.tableNumber
+                )}
               </p>
             </div>
 
             <div className="global-order-summary">
               <div>
                 <small>ORDER NUMBER</small>
-                <strong>{activeOrder.orderNumber}</strong>
+                <strong>
+                  {activeOrder.orderNumber}
+                </strong>
               </div>
 
               <div>
                 <small>ORDER TOTAL</small>
-                <strong>{formatCurrency(activeOrder.total)}</strong>
+                <strong>
+                  {formatCurrency(activeOrder.total)}
+                </strong>
               </div>
             </div>
 
@@ -1227,13 +1340,17 @@ function AdminWorkspace({
 
               <div>
                 <span>Table</span>
-                <strong>Table {activeOrder.tableNumber}</strong>
+                <strong>
+                  Table {activeOrder.tableNumber}
+                </strong>
               </div>
 
               <div>
                 <span>Order time</span>
                 <strong>
-                  {formatOrderTime(activeOrder.createdAt)}
+                  {formatOrderTime(
+                    activeOrder.createdAt
+                  )}
                 </strong>
               </div>
             </div>
@@ -1264,7 +1381,8 @@ function AdminWorkspace({
                     <span>
                       {item.unitPrice !== undefined
                         ? formatCurrency(
-                            Number(item.unitPrice) * getQuantity(item)
+                            Number(item.unitPrice) *
+                              getQuantity(item)
                           )
                         : `Qty ${getQuantity(item)}`}
                     </span>
@@ -1282,20 +1400,27 @@ function AdminWorkspace({
                 activeOrder.paymentStatus
               )}`}
             >
-              {getPaymentType(activeOrder.paymentStatus) === 'received' ? (
+              {getPaymentType(
+                activeOrder.paymentStatus
+              ) === 'received' ? (
                 <CheckCircle2 size={17} />
               ) : (
                 <AlertCircle size={17} />
               )}
 
               <span>
-                Payment: {getPaymentLabel(activeOrder.paymentStatus)}
+                Payment:{' '}
+                {getPaymentLabel(
+                  activeOrder.paymentStatus
+                )}
               </span>
             </div>
 
             <div className="global-order-total">
               <span>Total payable</span>
-              <strong>{formatCurrency(activeOrder.total)}</strong>
+              <strong>
+                {formatCurrency(activeOrder.total)}
+              </strong>
             </div>
 
             <div className="global-order-actions">
@@ -1316,13 +1441,21 @@ function AdminWorkspace({
                 }}
               >
                 <span>Manage orders</span>
-                <ArrowUpRight size={17} strokeWidth={2.5} />
+                <ArrowUpRight
+                  size={17}
+                  strokeWidth={2.5}
+                />
               </button>
             </div>
 
             <div className="global-order-audio-status">
-              <Volume2 size={15} className="voice-wave-icon" />
-              <span>Marathi voice announcement enabled</span>
+              <Volume2
+                size={15}
+                className="voice-wave-icon"
+              />
+              <span>
+                Marathi voice announcement enabled
+              </span>
             </div>
           </section>
         </div>
