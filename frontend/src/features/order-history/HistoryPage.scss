@@ -1,5 +1,5 @@
 /* =========================================================
-   HISTORY & LIVE TRACKING — SHRI HARI (COLLISION-FREE EDITION)
+   HISTORY & LIVE TRACKING — SHRI HARI (MOBILE + DESKTOP)
 ========================================================= */
 
 .sh-history-page {
@@ -13,17 +13,28 @@
   --sh-muted: #64748b;
   --sh-border: #e6e9ef;
 
-  max-width: 920px;
+  width: 100%;
+  max-width: 960px;
+  min-width: 0;
   margin: 0 auto;
-  padding: 16px 0 46px;
+  padding: 16px 14px 48px;
   animation: shFadeUp 0.34s cubic-bezier(0.16, 1, 0.3, 1) both;
+
+  @media (min-width: 768px) {
+    padding: 22px 20px 56px;
+  }
 
   *,
   *::before,
   *::after {
     box-sizing: border-box;
+    min-width: 0;
   }
 }
+
+/* =========================================================
+   HEADER
+========================================================= */
 
 .sh-history-head {
   margin-bottom: 14px;
@@ -46,7 +57,7 @@
     margin: 6px 0 0;
 
     h1 {
-      font-size: clamp(24px, 4vw, 30px);
+      font-size: clamp(22px, 4vw, 30px);
       font-weight: 900;
       letter-spacing: -0.7px;
       color: var(--sh-ink);
@@ -67,7 +78,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 10px;
   padding: 11px 14px;
   margin-bottom: 16px;
   border-radius: 16px;
@@ -80,10 +92,12 @@
   display: flex;
   align-items: center;
   gap: 10px;
+  min-width: 0;
 
   div {
     display: flex;
     flex-direction: column;
+    min-width: 0;
 
     strong {
       font-size: 10.5px;
@@ -96,6 +110,9 @@
       font-size: 11px;
       font-weight: 600;
       color: var(--sh-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
   }
 }
@@ -114,16 +131,22 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 8px 13px;
+  min-height: 36px;
+  padding: 0 14px;
   border: 0;
   border-radius: 11px;
   background: var(--sh-amber);
   color: var(--sh-ink);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 900;
   cursor: pointer;
+  flex-shrink: 0;
   box-shadow: 0 3px 10px rgba(247, 203, 69, 0.32);
   transition: transform 0.14s ease, opacity 0.16s ease;
+
+  &:hover:not(:disabled) {
+    transform: translateY(-1px);
+  }
 
   &:active:not(:disabled) {
     transform: scale(0.95);
@@ -170,7 +193,7 @@
   p,
   span {
     margin: 0;
-    max-width: 300px;
+    max-width: 340px;
     font-size: 13px;
     line-height: 1.5;
     color: var(--sh-muted);
@@ -207,6 +230,12 @@
   font-weight: 900;
   text-decoration: none;
   box-shadow: 0 8px 20px rgba(12, 131, 31, 0.25);
+  transition: background 0.16s ease, transform 0.14s ease;
+
+  &:hover {
+    background: var(--sh-green-dark);
+    transform: translateY(-1px);
+  }
 }
 
 .sh-error-alert {
@@ -225,7 +254,7 @@
 }
 
 /* =========================================================
-   CLEAN BLINKIT RECEIPT ORDER CARDS
+   ORDER HISTORY GRID & CARDS
 ========================================================= */
 
 .sh-orders-grid {
@@ -233,7 +262,7 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
 
-  @media (max-width: 680px) {
+  @media (max-width: 720px) {
     grid-template-columns: 1fr;
   }
 }
@@ -243,6 +272,7 @@
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  justify-content: space-between;
   gap: 12px;
   padding: 15px 15px 14px 18px;
   background: #ffffff;
@@ -293,6 +323,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
+  flex: 1;
   min-width: 0;
 
   .sh-receipt-icon {
@@ -328,6 +359,9 @@
   font-weight: 900;
   color: var(--sh-ink);
   line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .sh-order-date {
@@ -344,6 +378,7 @@
   border-radius: 999px;
   font-size: 11px;
   font-weight: 800;
+  white-space: nowrap;
   flex-shrink: 0;
 
   i {
@@ -395,10 +430,12 @@
   font-size: 11.5px;
   font-weight: 700;
   color: #1e293b;
+  overflow-wrap: anywhere;
 
   b {
     color: var(--sh-green);
     font-weight: 900;
+    flex-shrink: 0;
   }
 }
 
@@ -406,6 +443,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 8px;
   padding-top: 2px;
 }
@@ -445,7 +483,8 @@
     color: #b45309;
   }
 
-  &.failed {
+  &.failed,
+  &.refunded {
     background: #fef2f2;
     color: #dc2626;
   }
@@ -455,6 +494,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
+  margin-left: auto;
 
   .sh-order-total {
     font-size: 16px;
@@ -476,7 +516,7 @@
 }
 
 /* =========================================================
-   LIVE TRACKING MODAL SHEET (HIGH Z-INDEX ABOVE HEADER)
+   LIVE TRACKING MODAL SHEET
 ========================================================= */
 
 body.sh-modal-open {
@@ -502,7 +542,7 @@ body.sh-modal-open {
 
 .sh-modal-sheet {
   width: 100%;
-  max-width: 520px;
+  max-width: 540px;
   max-height: 92vh;
   background: #f8fafc;
   border-radius: 26px 26px 0 0;
@@ -532,6 +572,8 @@ body.sh-modal-open {
   display: flex;
   align-items: center;
   gap: 12px;
+  flex: 1;
+  min-width: 0;
 
   .sh-modal-badge {
     width: 40px;
@@ -541,9 +583,15 @@ body.sh-modal-open {
     color: var(--sh-amber);
     display: grid;
     place-items: center;
+    flex-shrink: 0;
+  }
+
+  > div:last-child {
+    min-width: 0;
   }
 
   .sh-modal-kicker {
+    display: block;
     font-size: 9.5px;
     font-weight: 900;
     letter-spacing: 1px;
@@ -555,6 +603,9 @@ body.sh-modal-open {
     font-size: 19px;
     font-weight: 900;
     color: #14171a;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   p {
@@ -575,6 +626,7 @@ body.sh-modal-open {
   display: grid;
   place-items: center;
   cursor: pointer;
+  flex-shrink: 0;
 
   &:hover {
     background: #ffffff;
@@ -585,6 +637,7 @@ body.sh-modal-open {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   padding: 9px 18px;
   background: #ffffff;
   border-bottom: 1px solid var(--sh-border);
@@ -601,6 +654,7 @@ body.sh-modal-open {
   > span {
     color: var(--sh-muted);
     font-weight: 600;
+    flex-shrink: 0;
   }
 }
 
@@ -613,11 +667,11 @@ body.sh-modal-open {
   gap: 12px;
 }
 
-/* Full-Width Dark Espresso ETA Banner */
+/* ETA Countdown Banner */
 .sh-eta-banner {
   width: 100%;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 13px;
   padding: 14px 15px;
   border-radius: 18px;
@@ -656,23 +710,46 @@ body.sh-modal-open {
       display: block;
       font-size: 20px;
       font-weight: 900;
+      font-variant-numeric: tabular-nums;
       margin: 2px 0;
       color: #ffffff;
     }
 
     p {
-      margin: 0;
+      margin: 2px 0 0;
       font-size: 11.5px;
+      line-height: 1.4;
       color: #cbd5e1;
+    }
+  }
+
+  &.is-delayed {
+    border: 1.5px solid #f59e0b;
+
+    .sh-eta-bolt {
+      background: #fef3c7;
+      color: #b45309;
+
+      svg {
+        fill: none;
+      }
+    }
+
+    .sh-eta-copy small {
+      color: #fbbf24;
     }
   }
 }
 
-/* Status & Payment 2-Column Summary */
+/* Status & Payment Summary */
 .sh-status-summary-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
+
+  @media (max-width: 420px) {
+    grid-template-columns: 1fr;
+  }
 }
 
 .sh-mini-stat-card {
@@ -714,6 +791,16 @@ body.sh-modal-open {
       color: #b45309;
     }
   }
+
+  &.pay-failed,
+  &.pay-refunded {
+    background: #fef2f2;
+    border-color: #fecaca;
+
+    strong {
+      color: #dc2626;
+    }
+  }
 }
 
 .sh-section-card {
@@ -727,6 +814,7 @@ body.sh-modal-open {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   margin-bottom: 13px;
 
   h3 {
@@ -743,10 +831,11 @@ body.sh-modal-open {
     font-size: 10.5px;
     font-weight: 800;
     color: #475569;
+    flex-shrink: 0;
   }
 }
 
-/* Clean Vertical Steps (No Global Border Collisions) */
+/* Vertical Order Progress Steps */
 .sh-steps-list {
   display: flex;
   flex-direction: column;
@@ -789,11 +878,13 @@ body.sh-modal-open {
 
   .sh-step-body {
     flex: 1;
+    min-width: 0;
     padding-bottom: 14px;
 
     .sh-step-top {
       display: flex;
       align-items: center;
+      flex-wrap: wrap;
       gap: 7px;
 
       strong {
@@ -895,6 +986,7 @@ body.sh-modal-open {
 
   .sh-receipt-item-info {
     flex: 1;
+    min-width: 0;
     display: flex;
     flex-direction: column;
 
@@ -914,6 +1006,7 @@ body.sh-modal-open {
     font-size: 13.5px;
     font-weight: 900;
     color: var(--sh-ink);
+    flex-shrink: 0;
   }
 }
 
@@ -942,6 +1035,7 @@ body.sh-modal-open {
   div {
     display: flex;
     flex-direction: column;
+    min-width: 0;
 
     span {
       font-size: 12px;
@@ -967,6 +1061,7 @@ body.sh-modal-open {
     font-size: 13px;
     font-weight: 900;
     cursor: pointer;
+    flex-shrink: 0;
     box-shadow: 0 6px 16px rgba(12, 131, 31, 0.25);
 
     &:hover {
@@ -1034,4 +1129,3 @@ body.sh-modal-open {
     transform: rotate(360deg);
   }
 }
-
