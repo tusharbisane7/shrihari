@@ -18,7 +18,6 @@
   min-width: 0;
   margin: 0 auto;
   padding: 16px 14px 48px;
-  animation: shFadeUp 0.34s cubic-bezier(0.16, 1, 0.3, 1) both;
 
   @media (min-width: 768px) {
     padding: 22px 20px 56px;
@@ -38,6 +37,7 @@
 
 .sh-history-head {
   margin-bottom: 14px;
+  animation: shFadeUp 0.34s cubic-bezier(0.16, 1, 0.3, 1) both;
 
   .sh-history-eyebrow {
     display: inline-flex;
@@ -86,6 +86,7 @@
   background: #ffffff;
   border: 1px solid var(--sh-border);
   box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+  animation: shFadeUp 0.36s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .sh-sync-left {
@@ -110,6 +111,9 @@
       font-size: 11px;
       font-weight: 600;
       color: var(--sh-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
   }
 }
@@ -523,8 +527,8 @@ body.sh-modal-open {
 .sh-modal-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 999;
-  padding: 16px 12px 76px;
+  z-index: 9999;
+  padding: 68px 12px 76px;
   background: rgba(15, 23, 42, 0.65);
   backdrop-filter: blur(5px);
   display: flex;
@@ -540,7 +544,8 @@ body.sh-modal-open {
 .sh-modal-sheet {
   width: 100%;
   max-width: 540px;
-  max-height: 100%;
+  height: 100%;
+  max-height: 680px;
   background: #f8fafc;
   border-radius: 22px;
   overflow: hidden;
@@ -550,8 +555,9 @@ body.sh-modal-open {
   animation: shSheetUp 0.25s cubic-bezier(0.16, 1, 0.3, 1) both;
 
   @media (min-width: 640px) {
+    height: auto;
+    max-height: 86vh;
     border-radius: 26px;
-    max-height: 88vh;
   }
 }
 
@@ -676,6 +682,7 @@ body.sh-modal-open {
   background: #14171a;
   color: #ffffff;
   box-shadow: 0 8px 22px rgba(20, 23, 26, 0.16);
+  flex-shrink: 0;
 
   .sh-eta-bolt {
     width: 42px;
@@ -744,6 +751,7 @@ body.sh-modal-open {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
+  flex-shrink: 0;
 }
 
 .sh-mini-stat-card {
@@ -802,6 +810,7 @@ body.sh-modal-open {
   border-radius: 18px;
   background: #ffffff;
   border: 1px solid var(--sh-border);
+  flex-shrink: 0;
 }
 
 .sh-section-head {
