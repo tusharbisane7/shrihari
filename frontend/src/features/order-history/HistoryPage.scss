@@ -110,9 +110,6 @@
       font-size: 11px;
       font-weight: 600;
       color: var(--sh-muted);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
     }
   }
 }
@@ -316,14 +313,15 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .sh-card-id-group {
   display: flex;
   align-items: center;
   gap: 10px;
-  flex: 1;
+  flex: 1 1 180px;
   min-width: 0;
 
   .sh-receipt-icon {
@@ -341,6 +339,7 @@
   > div {
     display: flex;
     flex-direction: column;
+    gap: 1px;
     min-width: 0;
   }
 }
@@ -349,19 +348,17 @@
   display: block;
   font-size: 9px;
   font-weight: 900;
-  letter-spacing: 1px;
+  letter-spacing: 0.9px;
   color: #94a3b8;
   text-transform: uppercase;
 }
 
 .sh-order-num {
-  font-size: 15.5px;
+  font-size: 14.5px;
   font-weight: 900;
   color: var(--sh-ink);
-  line-height: 1.2;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 
 .sh-order-date {
@@ -526,31 +523,31 @@ body.sh-modal-open {
 .sh-modal-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 120;
+  z-index: 999;
+  padding: 16px 12px 76px;
   background: rgba(15, 23, 42, 0.65);
   backdrop-filter: blur(5px);
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: center;
   animation: shFadeIn 0.2s ease both;
 
   @media (min-width: 640px) {
-    align-items: center;
-    padding: 20px;
+    padding: 24px;
   }
 }
 
 .sh-modal-sheet {
   width: 100%;
   max-width: 540px;
-  max-height: 92vh;
+  max-height: 100%;
   background: #f8fafc;
-  border-radius: 26px 26px 0 0;
+  border-radius: 22px;
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  box-shadow: 0 -14px 45px rgba(0, 0, 0, 0.28);
-  animation: shSheetUp 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.3);
+  animation: shSheetUp 0.25s cubic-bezier(0.16, 1, 0.3, 1) both;
 
   @media (min-width: 640px) {
     border-radius: 26px;
@@ -563,21 +560,22 @@ body.sh-modal-open {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 16px 18px;
+  padding: 14px 16px;
   background: linear-gradient(135deg, #f7cb45 0%, #fde68a 100%);
   border-bottom: 1px solid rgba(69, 26, 3, 0.1);
+  flex-shrink: 0;
 }
 
 .sh-modal-title-group {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 11px;
   flex: 1;
   min-width: 0;
 
   .sh-modal-badge {
-    width: 40px;
-    height: 40px;
+    width: 38px;
+    height: 38px;
     border-radius: 12px;
     background: #14171a;
     color: var(--sh-amber);
@@ -600,12 +598,10 @@ body.sh-modal-open {
 
   h2 {
     margin: 1px 0;
-    font-size: 19px;
+    font-size: 17px;
     font-weight: 900;
     color: #14171a;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    overflow-wrap: anywhere;
   }
 
   p {
@@ -617,8 +613,8 @@ body.sh-modal-open {
 }
 
 .sh-modal-close {
-  width: 36px;
-  height: 36px;
+  width: 34px;
+  height: 34px;
   border-radius: 50%;
   border: 0;
   background: rgba(255, 255, 255, 0.88);
@@ -638,10 +634,11 @@ body.sh-modal-open {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 9px 18px;
+  padding: 8px 16px;
   background: #ffffff;
   border-bottom: 1px solid var(--sh-border);
   font-size: 11px;
+  flex-shrink: 0;
 
   .sh-sync-status {
     display: inline-flex;
@@ -659,9 +656,10 @@ body.sh-modal-open {
 }
 
 .sh-modal-body {
-  flex: 1;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
-  padding: 15px 16px;
+  padding: 14px 15px;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -672,17 +670,17 @@ body.sh-modal-open {
   width: 100%;
   display: flex;
   align-items: flex-start;
-  gap: 13px;
-  padding: 14px 15px;
+  gap: 12px;
+  padding: 13px 14px;
   border-radius: 18px;
   background: #14171a;
   color: #ffffff;
   box-shadow: 0 8px 22px rgba(20, 23, 26, 0.16);
 
   .sh-eta-bolt {
-    width: 44px;
-    height: 44px;
-    border-radius: 13px;
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
     background: var(--sh-amber);
     color: #14171a;
     display: grid;
@@ -708,7 +706,7 @@ body.sh-modal-open {
 
     strong {
       display: block;
-      font-size: 20px;
+      font-size: 19px;
       font-weight: 900;
       font-variant-numeric: tabular-nums;
       margin: 2px 0;
@@ -746,10 +744,6 @@ body.sh-modal-open {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
-
-  @media (max-width: 420px) {
-    grid-template-columns: 1fr;
-  }
 }
 
 .sh-mini-stat-card {
@@ -769,7 +763,7 @@ body.sh-modal-open {
   }
 
   strong {
-    font-size: 14px;
+    font-size: 13.5px;
     font-weight: 900;
     color: var(--sh-ink);
   }
@@ -1028,9 +1022,10 @@ body.sh-modal-open {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 13px 16px;
+  padding: 12px 16px;
   background: #ffffff;
   border-top: 1px solid var(--sh-border);
+  flex-shrink: 0;
 
   div {
     display: flex;
@@ -1053,7 +1048,7 @@ body.sh-modal-open {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    padding: 10px 18px;
+    padding: 10px 16px;
     border: 0;
     border-radius: 12px;
     background: var(--sh-green);
@@ -1104,7 +1099,7 @@ body.sh-modal-open {
 @keyframes shSheetUp {
   from {
     opacity: 0;
-    transform: translateY(24px);
+    transform: translateY(16px);
   }
   to {
     opacity: 1;
