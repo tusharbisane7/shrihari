@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import {
   Search,
@@ -36,6 +37,41 @@ import { getSession } from '../../utils/session';
 
 import './CustomerMenu.scss';
 
+interface FlyingFoodItem {
+  id: number;
+  src: string;
+  name: string;
+  startX: number;
+  startY: number;
+  size: number;
+  endX: number;
+  endY: number;
+}
+
+// Direct Web Vibration helpers (Android / supported mobile browsers)
+const canVibrate = (): boolean =>
+  typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
+
+const vibrateTap = () => {
+  if (!canVibrate()) return;
+  try {
+    navigator.vibrate(35);
+  } catch {
+    // Ignore unsupported or blocked calls
+  }
+};
+
+const vibrateFoodAdd = () => {
+  if (!canVibrate()) return;
+  try {
+    // Cancel any quick tap buzz first, then run a long vibration on food add
+    navigator.vibrate(0);
+    navigator.vibrate(320);
+  } catch {
+    // Ignore unsupported or blocked calls
+  }
+};
+
 export default function MenuPage() {
   const [items, setItems] = useState<MenuItem[]>([]);
   const [cat, setCat] = useState('All');
@@ -44,8 +80,64 @@ export default function MenuPage() {
   const [error, setError] = useState('');
   const [placeholderIdx, setPlaceholderIdx] = useState(0);
 
+  // Fly-to-cart state & cart catch feedback
+  const [flyingItems, setFlyingItems] = useState<FlyingFoodItem[]>([]);
+  const [cartCatching, setCartCatching] = useState(false);
+  const cartBtnRef = useRef<HTMLAnchorElement | null>(null);
+  const catchTimerRef = useRef<number | null>(null);
+
   const cart = useCart();
   const session = getSession();
+
+  // Vibrate on any button / link / interactive tap in the menu page
+  useEffect(() => {
+    if (!canVibrate()) return;
+
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as HTMLElement | null;
+      const control = target?.closest(
+        'button, a, [role="button"]'
+      ) as HTMLElement | null;
+
+      if (!control || control.hasAttribute('disabled')) return;
+      // Food add controls trigger the long vibration in their click handler
+      if (control.dataset.foodAdd === 'true') return;
+
+      vibrateTap();
+    };
+
+    document.addEventListener('pointerdown', onPointerDown, { passive: true });
+    return () => document.removeEventListener('pointerdown', onPointerDown);
+  }, []);
+
+  // Randomized organic arrangement for Toran & Fairy Lights
+  const festiveDecor = useMemo(() => {
+    const lights = [
+      { left: 4, top: 8, delay: 0.1, dur: 1.9, size: 5, warm: true },
+      { left: 13, top: 18, delay: 0.7, dur: 2.3, size: 6, warm: false },
+      { left: 23, top: 11, delay: 1.2, dur: 1.8, size: 5, warm: true },
+      { left: 34, top: 21, delay: 0.4, dur: 2.4, size: 6, warm: true },
+      { left: 45, top: 12, delay: 1.5, dur: 2.0, size: 5, warm: false },
+      { left: 56, top: 20, delay: 0.3, dur: 2.2, size: 6, warm: true },
+      { left: 67, top: 10, delay: 1.1, dur: 1.9, size: 5, warm: true },
+      { left: 78, top: 19, delay: 0.6, dur: 2.5, size: 6, warm: false },
+      { left: 88, top: 11, delay: 1.4, dur: 2.1, size: 5, warm: true },
+      { left: 95, top: 17, delay: 0.9, dur: 1.8, size: 5, warm: true },
+    ];
+
+    const toranDrops = [
+      { left: 7, drop: 18, rot: -8, tone: 'orange', delay: 0.1 },
+      { left: 18, drop: 24, rot: 6, tone: 'gold', delay: 0.5 },
+      { left: 30, drop: 16, rot: -5, tone: 'orange', delay: 0.9 },
+      { left: 42, drop: 25, rot: 7, tone: 'gold', delay: 0.3 },
+      { left: 55, drop: 17, rot: -6, tone: 'orange', delay: 0.7 },
+      { left: 68, drop: 24, rot: 5, tone: 'gold', delay: 1.1 },
+      { left: 81, drop: 18, rot: -7, tone: 'orange', delay: 0.4 },
+      { left: 92, drop: 22, rot: 6, tone: 'gold', delay: 0.8 },
+    ];
+
+    return { lights, toranDrops };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -75,6 +167,9 @@ export default function MenuPage() {
 
     return () => {
       active = false;
+      if (catchTimerRef.current) {
+        window.clearTimeout(catchTimerRef.current);
+      }
     };
   }, []);
 
@@ -124,15 +219,34 @@ export default function MenuPage() {
   const getCategoryIcon = (categoryName: string) => {
     const key = categoryName.trim().toLowerCase();
     if (key === 'all') return <Sparkles size={16} />;
-    if (key.includes('breakfast') || key.includes('nashta') || key.includes('morning'))
+    if (
+      key.includes('breakfast') ||
+      key.includes('nashta') ||
+      key.includes('morning')
+    )
       return <Croissant size={16} />;
     if (key.includes('snack') || key.includes('chaat') || key.includes('fried'))
       return <Flame size={16} />;
-    if (key.includes('tea') || key.includes('chai') || key.includes('coffee') || key.includes('beverage') || key.includes('drink'))
+    if (
+      key.includes('tea') ||
+      key.includes('chai') ||
+      key.includes('coffee') ||
+      key.includes('beverage') ||
+      key.includes('drink')
+    )
       return <Coffee size={16} />;
-    if (key.includes('sweet') || key.includes('dessert') || key.includes('mithai'))
+    if (
+      key.includes('sweet') ||
+      key.includes('dessert') ||
+      key.includes('mithai')
+    )
       return <IceCream size={16} />;
-    if (key.includes('thali') || key.includes('meal') || key.includes('lunch') || key.includes('dinner'))
+    if (
+      key.includes('thali') ||
+      key.includes('meal') ||
+      key.includes('lunch') ||
+      key.includes('dinner')
+    )
       return <Soup size={16} />;
     if (key.includes('salad') || key.includes('healthy'))
       return <Salad size={16} />;
@@ -149,15 +263,84 @@ export default function MenuPage() {
     );
   };
 
-  const addItem = (item: MenuItem, size: PortionSize) => {
+  // Trigger 1.0-second parabolic food image fly-to-cart animation
+  const triggerFlyToCart = (
+    item: MenuItem,
+    sourceEl?: HTMLElement | null
+  ) => {
+    const cartEl = cartBtnRef.current;
+    if (!cartEl) return;
+
+    const cardRoot = sourceEl?.closest(
+      '.promo-mini-card, .food-card'
+    ) as HTMLElement | null;
+    const imgEl = cardRoot?.querySelector('img') as HTMLImageElement | null;
+    const originEl = imgEl || sourceEl || cardRoot;
+    if (!originEl) return;
+
+    const startRect = originEl.getBoundingClientRect();
+    const endRect = cartEl.getBoundingClientRect();
+
+    const size = Math.min(Math.max(startRect.width * 0.65, 48), 64);
+    const startX = startRect.left + startRect.width / 2 - size / 2;
+    const startY = startRect.top + startRect.height / 2 - size / 2;
+    const endX = endRect.left + endRect.width / 2 - size / 2;
+    const endY = endRect.top + endRect.height / 2 - size / 2;
+
+    const id = Date.now() + Math.random();
+
+    setFlyingItems((prev) => [
+      ...prev,
+      {
+        id,
+        src: hasValidImage(item.image) ? item.image! : '',
+        name: item.name,
+        startX,
+        startY,
+        size,
+        endX,
+        endY,
+      },
+    ]);
+
+    // Trigger cart catch jiggle when food lands at 920ms (1.0s total flight)
+    window.setTimeout(() => {
+      setCartCatching(true);
+      if (catchTimerRef.current) window.clearTimeout(catchTimerRef.current);
+      catchTimerRef.current = window.setTimeout(() => {
+        setCartCatching(false);
+      }, 480);
+    }, 920);
+
+    // Clean up flying clone after 1050ms
+    window.setTimeout(() => {
+      setFlyingItems((prev) => prev.filter((f) => f.id !== id));
+    }, 1050);
+  };
+
+  const addItem = (
+    item: MenuItem,
+    size: PortionSize,
+    sourceEl?: HTMLElement | null
+  ) => {
+    vibrateFoodAdd();
+    triggerFlyToCart(item, sourceEl);
     cart.add(item, size);
   };
 
   const updateQuantity = (
     item: MenuItem,
     size: PortionSize,
-    qty: number
+    qty: number,
+    sourceEl?: HTMLElement | null
   ) => {
+    const currentQty = getQuantity(item, size);
+    if (qty > currentQty) {
+      vibrateFoodAdd();
+      triggerFlyToCart(item, sourceEl);
+    } else {
+      vibrateTap();
+    }
     cart.update(item._id, size, qty);
   };
 
@@ -189,8 +372,9 @@ export default function MenuPage() {
       return (
         <button
           type="button"
+          data-food-add="true"
           className={size === 'full' ? 'add-food' : 'add-half'}
-          onClick={() => addItem(item, size)}
+          onClick={(e) => addItem(item, size, e.currentTarget)}
           aria-label={`Add ${size} ${item.name}`}
         >
           {size === 'full' ? (
@@ -212,7 +396,7 @@ export default function MenuPage() {
       >
         <button
           type="button"
-          onClick={() => updateQuantity(item, size, qty - 1)}
+          onClick={(e) => updateQuantity(item, size, qty - 1, e.currentTarget)}
           aria-label={`Decrease ${item.name} ${size} quantity`}
         >
           <Minus size={13} strokeWidth={3} />
@@ -224,7 +408,8 @@ export default function MenuPage() {
 
         <button
           type="button"
-          onClick={() => updateQuantity(item, size, qty + 1)}
+          data-food-add="true"
+          onClick={(e) => updateQuantity(item, size, qty + 1, e.currentTarget)}
           aria-label={`Increase ${item.name} ${size} quantity`}
         >
           <Plus size={13} strokeWidth={3} />
@@ -246,6 +431,62 @@ export default function MenuPage() {
         <div className="hero-pattern-overlay" aria-hidden="true" />
         <div className="hero-ambient-orb orb-1" aria-hidden="true" />
         <div className="hero-ambient-orb orb-2" aria-hidden="true" />
+
+        {/* DELICATE FESTIVE TORAN & TWINKLING FAIRY LIGHTS */}
+        <div className="hero-festive-garland" aria-hidden="true">
+          <svg
+            className="garland-wire-svg"
+            viewBox="0 0 400 34"
+            preserveAspectRatio="none"
+          >
+            <path
+              d="M0,4 Q50,24 105,8 T215,18 T320,7 T400,20"
+              fill="none"
+              stroke="rgba(120, 53, 15, 0.24)"
+              strokeWidth="1.2"
+            />
+            <path
+              d="M0,12 Q65,2 135,20 T265,6 T400,15"
+              fill="none"
+              stroke="rgba(255, 251, 235, 0.45)"
+              strokeWidth="1"
+              strokeDasharray="2 3"
+            />
+          </svg>
+
+          {/* Randomized Mango Leaf & Marigold Toran Clusters */}
+          {festiveDecor.toranDrops.map((drop, idx) => (
+            <div
+              key={`toran-${idx}`}
+              className={`toran-cluster tone-${drop.tone}`}
+              style={{
+                left: `${drop.left}%`,
+                height: `${drop.drop}px`,
+                animationDelay: `${drop.delay}s`,
+                ['--toran-rot' as string]: `${drop.rot}deg`,
+              }}
+            >
+              <span className="mango-leaf" />
+              <span className="marigold-flower" />
+            </div>
+          ))}
+
+          {/* Randomized Twinkling Warm Fairy Bulbs */}
+          {festiveDecor.lights.map((bulb, idx) => (
+            <span
+              key={`bulb-${idx}`}
+              className={`fairy-bulb ${bulb.warm ? 'warm' : 'pearl'}`}
+              style={{
+                left: `${bulb.left}%`,
+                top: `${bulb.top}px`,
+                width: `${bulb.size}px`,
+                height: `${bulb.size}px`,
+                animationDelay: `${bulb.delay}s`,
+                animationDuration: `${bulb.dur}s`,
+              }}
+            />
+          ))}
+        </div>
 
         <div className="hero-inner">
           {/* TOP BRAND & TABLE BAR */}
@@ -269,12 +510,14 @@ export default function MenuPage() {
 
             {/* TOP CART ICON LINK */}
             <Link
+              ref={cartBtnRef}
               to="/cart"
-              className="cart-bubble"
+              className={`cart-bubble ${cartCatching ? 'cart-catching' : ''}`}
               aria-label="Open cart"
             >
               <ShoppingBag size={20} />
               <b key={cart.count}>{cart.count}</b>
+              {cartCatching && <span className="cart-plus-toast">+1</span>}
             </Link>
           </div>
 
@@ -323,8 +566,8 @@ export default function MenuPage() {
               <div className="promo-festive-header">
                 <Zap size={18} className="bolt-pulse" />
                 <div className="festive-title-box">
-                  <h2>SHRI HARI SPECIALS</h2>
-                  <span>FRESH & HOT TODAY</span>
+                  <h2 className="specials-fade-title">SHRI HARI SPECIALS</h2>
+                  <span className="specials-fade-sub">FRESH & HOT TODAY</span>
                 </div>
                 <Flame size={18} className="flame-pulse" />
               </div>
@@ -337,12 +580,16 @@ export default function MenuPage() {
                   return (
                     <button
                       type="button"
+                      data-food-add="true"
                       key={deal._id}
                       className="promo-mini-card"
-                      style={{ animationDelay: `${120 + index * 85}ms` }}
-                      onClick={() => addItem(deal, 'full')}
+                      style={{
+                        animationDelay: `${120 + index * 85}ms`,
+                        ['--wave-delay' as string]: `${index * 0.45}s`,
+                      }}
+                      onClick={(e) => addItem(deal, 'full', e.currentTarget)}
                     >
-                      <span className="promo-green-badge">
+                      <span className="promo-green-badge promo-text-fade">
                         {discountVal > 0
                           ? deal.discountType === 'flat'
                             ? `₹${discountVal} OFF`
@@ -350,7 +597,7 @@ export default function MenuPage() {
                           : 'FRESH PICK'}
                       </span>
 
-                      <strong>{deal.name}</strong>
+                      <strong className="promo-text-fade">{deal.name}</strong>
 
                       <div className="promo-mini-thumb">
                         {hasValidImage(deal.image) ? (
@@ -363,7 +610,7 @@ export default function MenuPage() {
                         )}
                       </div>
 
-                      <span className="promo-mini-price">
+                      <span className="promo-mini-price promo-text-fade">
                         ₹{getDiscountedPrice(deal, 'full')} · + Add
                       </span>
                     </button>
@@ -558,6 +805,37 @@ export default function MenuPage() {
           </span>
         </footer>
       </main>
+
+      {/* UNCLIPPED PORTAL LAYER FOR 1.0s PARABOLIC FOOD FLY-TO-CART */}
+      {typeof document !== 'undefined' &&
+        flyingItems.length > 0 &&
+        createPortal(
+          <div className="food-fly-portal" aria-hidden="true">
+            {flyingItems.map((fly) => (
+              <div
+                key={fly.id}
+                className="flying-food-clone"
+                style={{
+                  left: `${fly.startX}px`,
+                  top: `${fly.startY}px`,
+                  width: `${fly.size}px`,
+                  height: `${fly.size}px`,
+                  ['--dx' as string]: `${fly.endX - fly.startX}px`,
+                  ['--dy' as string]: `${fly.endY - fly.startY}px`,
+                }}
+              >
+                {fly.src ? (
+                  <img src={fly.src} alt="" />
+                ) : (
+                  <span className="fly-fallback-icon">
+                    <Utensils size={20} />
+                  </span>
+                )}
+              </div>
+            ))}
+          </div>,
+          document.body
+        )}
     </div>
   );
 }
