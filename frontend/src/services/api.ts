@@ -1,6 +1,6 @@
 
 const API_URL = (
-  import.meta.env.VITE_API_URL || 'https://shrihari-q74s.onrender.com/api'
+  import.meta.env.VITE_API_URL || 'http://localhost:5000/api'
 ).replace(/\/+$/, '');
 
 const ADMIN_TOKEN_KEY = 'qrDineAdminToken';

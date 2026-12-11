@@ -1,4 +1,3 @@
-
 import {
   Routes,
   Route,
@@ -30,6 +29,7 @@ import PaymentPage from '../features/payments/PaymentPage';
 import TrackingPage from '../features/order-tracking/TrackingPage';
 import HistoryPage from '../features/order-history/HistoryPage';
 import ProfilePage from '../features/profile/ProfilePage';
+import AssistantPage from '../features/assistant/AssistantPage';
 
 // =====================================================
 // ADMIN PAGES
@@ -122,6 +122,12 @@ export default function App() {
           <Route
             path="/profile"
             element={<ProfilePage />}
+          />
+
+          {/* AI ASSISTANT */}
+          <Route
+            path="/assistant"
+            element={<AssistantPage />}
           />
 
         </Route>

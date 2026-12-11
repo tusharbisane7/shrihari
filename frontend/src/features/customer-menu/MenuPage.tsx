@@ -14,7 +14,6 @@ import {
   Flame,
   UtensilsCrossed,
   Zap,
-  ChevronRight,
   Coffee,
   Cookie,
   Soup,
@@ -48,7 +47,6 @@ interface FlyingFoodItem {
   endY: number;
 }
 
-// Direct Web Vibration helpers (Android / supported mobile browsers)
 const canVibrate = (): boolean =>
   typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
 
@@ -64,7 +62,6 @@ const vibrateTap = () => {
 const vibrateFoodAdd = () => {
   if (!canVibrate()) return;
   try {
-    // Cancel any quick tap buzz first, then run a long vibration on food add
     navigator.vibrate(0);
     navigator.vibrate(320);
   } catch {
@@ -80,6 +77,9 @@ export default function MenuPage() {
   const [error, setError] = useState('');
   const [placeholderIdx, setPlaceholderIdx] = useState(0);
 
+  // Show side-docked checkout button when scrolled down and items are in cart
+  const [scrolledDown, setScrolledDown] = useState(false);
+
   // Fly-to-cart state & cart catch feedback
   const [flyingItems, setFlyingItems] = useState<FlyingFoodItem[]>([]);
   const [cartCatching, setCartCatching] = useState(false);
@@ -88,6 +88,16 @@ export default function MenuPage() {
 
   const cart = useCart();
   const session = getSession();
+
+  // Track vertical scroll for side-docked checkout button
+  useEffect(() => {
+    const onScroll = () => {
+      setScrolledDown(window.scrollY > 170);
+    };
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   // Vibrate on any button / link / interactive tap in the menu page
   useEffect(() => {
@@ -100,7 +110,6 @@ export default function MenuPage() {
       ) as HTMLElement | null;
 
       if (!control || control.hasAttribute('disabled')) return;
-      // Food add controls trigger the long vibration in their click handler
       if (control.dataset.foodAdd === 'true') return;
 
       vibrateTap();
@@ -110,22 +119,9 @@ export default function MenuPage() {
     return () => document.removeEventListener('pointerdown', onPointerDown);
   }, []);
 
-  // Randomized organic arrangement for Toran & Fairy Lights
-  const festiveDecor = useMemo(() => {
-    const lights = [
-      { left: 4, top: 8, delay: 0.1, dur: 1.9, size: 5, warm: true },
-      { left: 13, top: 18, delay: 0.7, dur: 2.3, size: 6, warm: false },
-      { left: 23, top: 11, delay: 1.2, dur: 1.8, size: 5, warm: true },
-      { left: 34, top: 21, delay: 0.4, dur: 2.4, size: 6, warm: true },
-      { left: 45, top: 12, delay: 1.5, dur: 2.0, size: 5, warm: false },
-      { left: 56, top: 20, delay: 0.3, dur: 2.2, size: 6, warm: true },
-      { left: 67, top: 10, delay: 1.1, dur: 1.9, size: 5, warm: true },
-      { left: 78, top: 19, delay: 0.6, dur: 2.5, size: 6, warm: false },
-      { left: 88, top: 11, delay: 1.4, dur: 2.1, size: 5, warm: true },
-      { left: 95, top: 17, delay: 0.9, dur: 1.8, size: 5, warm: true },
-    ];
-
-    const toranDrops = [
+  // Randomized organic arrangement for Toran only (no fairy lights)
+  const toranDrops = useMemo(
+    () => [
       { left: 7, drop: 18, rot: -8, tone: 'orange', delay: 0.1 },
       { left: 18, drop: 24, rot: 6, tone: 'gold', delay: 0.5 },
       { left: 30, drop: 16, rot: -5, tone: 'orange', delay: 0.9 },
@@ -134,10 +130,9 @@ export default function MenuPage() {
       { left: 68, drop: 24, rot: 5, tone: 'gold', delay: 1.1 },
       { left: 81, drop: 18, rot: -7, tone: 'orange', delay: 0.4 },
       { left: 92, drop: 22, rot: 6, tone: 'gold', delay: 0.8 },
-    ];
-
-    return { lights, toranDrops };
-  }, []);
+    ],
+    []
+  );
 
   useEffect(() => {
     let active = true;
@@ -173,7 +168,6 @@ export default function MenuPage() {
     };
   }, []);
 
-  // Real-time cycling search placeholder based on actual menu items
   const searchHints = useMemo(() => {
     const names = items.slice(0, 4).map((i) => `Search "${i.name}"...`);
     return names.length > 0
@@ -208,7 +202,6 @@ export default function MenuPage() {
     [items, cat, query]
   );
 
-  // Show up to 3 specials, prioritizing discounted items first, then other fresh picks
   const featuredDeals = useMemo(() => {
     if (items.length === 0) return [];
     const discounted = items.filter((item) => getDiscountValue(item) > 0);
@@ -263,7 +256,6 @@ export default function MenuPage() {
     );
   };
 
-  // Trigger 1.0-second parabolic food image fly-to-cart animation
   const triggerFlyToCart = (
     item: MenuItem,
     sourceEl?: HTMLElement | null
@@ -303,7 +295,6 @@ export default function MenuPage() {
       },
     ]);
 
-    // Trigger cart catch jiggle when food lands at 920ms (1.0s total flight)
     window.setTimeout(() => {
       setCartCatching(true);
       if (catchTimerRef.current) window.clearTimeout(catchTimerRef.current);
@@ -312,7 +303,6 @@ export default function MenuPage() {
       }, 480);
     }, 920);
 
-    // Clean up flying clone after 1050ms
     window.setTimeout(() => {
       setFlyingItems((prev) => prev.filter((f) => f.id !== id));
     }, 1050);
@@ -423,39 +413,27 @@ export default function MenuPage() {
 
   return (
     <div className="menu-page">
-      {/* =====================================================
-          FULL-BLEED BLINKIT GOLDEN AMBER HERO ZONE WITH PATTERN
-      ===================================================== */}
       <header className="blinkit-hero">
-        {/* Decorative background pattern & floating glow orbs */}
         <div className="hero-pattern-overlay" aria-hidden="true" />
         <div className="hero-ambient-orb orb-1" aria-hidden="true" />
         <div className="hero-ambient-orb orb-2" aria-hidden="true" />
 
-        {/* DELICATE FESTIVE TORAN & TWINKLING FAIRY LIGHTS */}
-        <div className="hero-festive-garland" aria-hidden="true">
+        {/* DELICATE FESTIVE TORAN ONLY */}
+        <div className="hero-festive-toran" aria-hidden="true">
           <svg
-            className="garland-wire-svg"
-            viewBox="0 0 400 34"
+            className="toran-cord-svg"
+            viewBox="0 0 400 28"
             preserveAspectRatio="none"
           >
             <path
-              d="M0,4 Q50,24 105,8 T215,18 T320,7 T400,20"
+              d="M0,4 Q50,20 105,7 T215,15 T320,6 T400,17"
               fill="none"
-              stroke="rgba(120, 53, 15, 0.24)"
+              stroke="rgba(120, 53, 15, 0.25)"
               strokeWidth="1.2"
-            />
-            <path
-              d="M0,12 Q65,2 135,20 T265,6 T400,15"
-              fill="none"
-              stroke="rgba(255, 251, 235, 0.45)"
-              strokeWidth="1"
-              strokeDasharray="2 3"
             />
           </svg>
 
-          {/* Randomized Mango Leaf & Marigold Toran Clusters */}
-          {festiveDecor.toranDrops.map((drop, idx) => (
+          {toranDrops.map((drop, idx) => (
             <div
               key={`toran-${idx}`}
               className={`toran-cluster tone-${drop.tone}`}
@@ -470,26 +448,9 @@ export default function MenuPage() {
               <span className="marigold-flower" />
             </div>
           ))}
-
-          {/* Randomized Twinkling Warm Fairy Bulbs */}
-          {festiveDecor.lights.map((bulb, idx) => (
-            <span
-              key={`bulb-${idx}`}
-              className={`fairy-bulb ${bulb.warm ? 'warm' : 'pearl'}`}
-              style={{
-                left: `${bulb.left}%`,
-                top: `${bulb.top}px`,
-                width: `${bulb.size}px`,
-                height: `${bulb.size}px`,
-                animationDelay: `${bulb.delay}s`,
-                animationDuration: `${bulb.dur}s`,
-              }}
-            />
-          ))}
         </div>
 
         <div className="hero-inner">
-          {/* TOP BRAND & TABLE BAR */}
           <div className="hero-top-bar">
             <div className="brand-block">
               <div className="prep-eta">
@@ -508,7 +469,6 @@ export default function MenuPage() {
               <p>Fresh flavours, served hot to your table.</p>
             </div>
 
-            {/* TOP CART ICON LINK */}
             <Link
               ref={cartBtnRef}
               to="/cart"
@@ -521,7 +481,6 @@ export default function MenuPage() {
             </Link>
           </div>
 
-          {/* SEARCH BAR */}
           <div className="menu-search">
             <Search size={18} />
 
@@ -544,7 +503,6 @@ export default function MenuPage() {
             )}
           </div>
 
-          {/* CATEGORY TABS WITH SMART ICONS */}
           <nav className="category-row" aria-label="Menu categories">
             {categories.map((category, idx) => (
               <button
@@ -560,7 +518,6 @@ export default function MenuPage() {
             ))}
           </nav>
 
-          {/* FESTIVE SPECIALS BANNER + PROMO BENTO */}
           {!loading && !error && !query && featuredDeals.length > 0 && (
             <div className="hero-promo-section">
               <div className="promo-festive-header">
@@ -621,39 +578,10 @@ export default function MenuPage() {
           )}
         </div>
 
-        {/* SCALLOPED ZIG-ZAG EDGE */}
         <div className="hero-scallop-edge" aria-hidden="true" />
       </header>
 
-      {/* =====================================================
-          MAIN MENU BODY
-      ===================================================== */}
       <main className="menu-body">
-        {/* INLINE CHECKOUT BAR — BELOW HERO & ABOVE CUSTOMER MENU */}
-        {cart.count > 0 && (
-          <div className="inline-checkout-strip">
-            <div className="checkout-strip-left">
-              <div className="checkout-bag-badge">
-                <ShoppingBag size={18} />
-                <span key={cart.count}>{cart.count}</span>
-              </div>
-
-              <div className="checkout-strip-meta">
-                <strong>
-                  {cart.count} {cart.count === 1 ? 'item' : 'items'} in cart · ₹
-                  {cart.total.toFixed(2)}
-                </strong>
-                <span>Ready to serve hot at Table {tableLabel}</span>
-              </div>
-            </div>
-
-            <Link to="/cart" className="checkout-strip-btn">
-              <span>Checkout</span>
-              <ChevronRight size={16} strokeWidth={2.8} />
-            </Link>
-          </div>
-        )}
-
         {loading && (
           <div className="menu-loading">
             <div className="menu-loader-dots">
@@ -773,7 +701,6 @@ export default function MenuPage() {
           </>
         )}
 
-        {/* POWERED BY VYNTARA */}
         <footer className="menu-powered-footer">
           <div className="powered-divider">
             <span />
@@ -805,6 +732,24 @@ export default function MenuPage() {
           </span>
         </footer>
       </main>
+
+      {/* FLOATING SIDE CHECKOUT BUTTON ON SCROLL (ONLY WHEN ITEMS ADDED) */}
+      {cart.count > 0 &&
+        scrolledDown &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <Link
+            to="/cart"
+            className="floating-side-checkout"
+            aria-label={`Checkout ${cart.count} items for ₹${cart.total.toFixed(0)}`}
+          >
+            <span className="side-checkout-badge">{cart.count}</span>
+            <ShoppingBag size={18} strokeWidth={2.4} />
+            <strong>Checkout</strong>
+            <small>₹{cart.total.toFixed(0)}</small>
+          </Link>,
+          document.body
+        )}
 
       {/* UNCLIPPED PORTAL LAYER FOR 1.0s PARABOLIC FOOD FLY-TO-CART */}
       {typeof document !== 'undefined' &&
